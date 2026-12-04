@@ -2305,7 +2305,7 @@ scrollToBottom(true);
 fetch(BACKEND, {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 5000, messages: hist, activeStack: activeStackPayload() })
+body: chatRequestBody(5000)
 }).then(function(response) {
 streamResponse(response);
 }).catch(function(e) {
@@ -2578,7 +2578,7 @@ scrollToBottom(true);
 fetch(BACKEND, {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
-body: JSON.stringify({ model: 'claude-haiku-4-5-20251001', max_tokens: 8000, messages: hist, activeStack: activeStackPayload() })
+body: chatRequestBody(8000)
 }).then(function(response) {
 streamResponse(response, {
 skipSaveModal: true,
@@ -3742,6 +3742,28 @@ function stackStatus(item) {
 if (item && (item.status === 'considering' || item.status === 'taking' || item.status === 'stopped')) return item.status;
 if (item && item.active === false) return 'stopped';
 return 'taking';
+}
+
+var lastSentStackKey = null;
+
+function stackSendKey(items) {
+return JSON.stringify((items || []).map(function(item) {
+return [item.name || '', item.dose || '', item.schedule || '', item.status || '', item.notes || '', item.time || '', item.group || '', item.startDate || '', item.timeOfDay || ''];
+}));
+}
+
+function chatRequestBody(maxTokens) {
+var activeStack = activeStackPayload();
+var key = stackSendKey(activeStack);
+var stackChanged = lastSentStackKey !== null && key !== lastSentStackKey;
+lastSentStackKey = key;
+return JSON.stringify({
+model: 'claude-haiku-4-5-20251001',
+max_tokens: maxTokens,
+messages: hist,
+activeStack: activeStack,
+stackChanged: stackChanged
+});
 }
 
 function activeStackPayload() {

@@ -105,7 +105,7 @@ assert.ok(!/\$\d/.test(prompt), 'catalog prompt contains a numeric price');
   'scout_clicks',
   "app.get('/api/catalogs'",
   'formatModelCatalog(productCatalogs)',
-  'getRelevantContext(question)'
+  'getRelevantContext(retrievalQuestion)'
 ].forEach(function(needle) {
   if (serverSource.indexOf(needle) === -1) fail('server.js missing unchanged behavior: ' + needle);
 });

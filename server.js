@@ -9,6 +9,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
 const { pipeFilteredChatStream } = require('./lib/chat-stream');
+const { buildChatGuidance } = require('./lib/reply-policy');
 const { looksLikeSupplementLabel, isLabUnit, filterLabMarkers } = require('./lib/lab-markers');
 
 const app = express();
@@ -684,7 +685,7 @@ function formatActiveStack(activeStack) {
     lines.push(line);
   });
   if (!lines.length) return '';
-  return '\n\nUSER\'S CURRENT ACTIVE STACK:\n' + lines.join('\n');
+  return '\n\nUSER\'S CURRENT ACTIVE STACK:\n' + lines.join('\n') + '\nThis list is private context. Do not repeat it in the answer unless the PROTOCOL NOTE says SHOW.';
 }
 
 function friendlyAnthropicMessage(status, bodyText) {
@@ -719,14 +720,23 @@ app.post('/chat', async (req, res) => {
     const lastUserMessage = prepared.filter(message => message.role === 'user').pop();
     let question = lastUserMessage ? plainText(lastUserMessage.content) : '';
     if (question.length > 4000) question = question.slice(-4000);
-    const context = await getRelevantContext(question);
+    const guidance = buildChatGuidance({
+      messages: prepared,
+      activeStack: body.activeStack,
+      stackChanged: body.stackChanged === true
+    });
+    let retrievalQuestion = guidance.retrievalQuery || question;
+    if (retrievalQuestion.length > 4000) retrievalQuestion = retrievalQuestion.slice(-4000);
+    const context = await getRelevantContext(retrievalQuestion);
     let systemWithContext = context ? SYSTEM_PROMPT + '\n\nRELEVANT EXPERT CONTENT FROM YOUR KNOWLEDGE BASE:\n' + context : SYSTEM_PROMPT;
     systemWithContext += '\n\n' + formatModelCatalog(productCatalogs);
     const stackBlock = formatActiveStack(body.activeStack);
     if (stackBlock) systemWithContext += stackBlock;
-    const sourcingText = sourcingContextText(productCatalogs, prepared, body.activeStack);
+    systemWithContext += '\n\n' + guidance.standingRules;
+    const sourcingText = sourcingContextText(productCatalogs, prepared, body.activeStack, guidance.sourcingOptions);
     systemWithContext += '\n\n' + formatAvailabilityNote(catalogAvailability(productCatalogs, sourcingText));
-    console.log('[chat] activeStack=' + (stackBlock ? 'yes' : 'no'));
+    if (guidance.turnNote) systemWithContext += '\n\n' + guidance.turnNote;
+    console.log('[chat] activeStack=' + (stackBlock ? 'yes' : 'no') + ' showProtocol=' + (guidance.policy.showProtocol ? 'yes' : 'no') + ' objection=' + (guidance.policy.objection ? 'yes' : 'no'));
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -765,7 +775,7 @@ app.post('/chat', async (req, res) => {
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('Access-Control-Allow-Origin', '*');
 
-    pipeFilteredChatStream(response.body, res, productCatalogs, sourcingText);
+    pipeFilteredChatStream(response.body, res, productCatalogs, sourcingText, guidance.policy);
 
   } catch (err) {
     console.error('Chat error:', err);
