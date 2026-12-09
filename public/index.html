@@ -180,9 +180,9 @@ body.dark #routine-sheet-backdrop { background: rgba(0, 0, 0, 0.55); }
 .routine-sheet-actions .quiz-next, .routine-sheet-actions .quiz-back { width: 100%; margin-top: 0; min-height: 44px; }
 #schedule-foot { flex-shrink: 0; margin: 0; padding: 8px 16px 10px; border-top: 1px solid var(--border-col); font-size: 0.75rem; line-height: 1.4; color: var(--text-soft); }
 #panel-chat.schedule-btn-on #quote-chip,
+html.schedule-btn-on #quote-chip { padding-right: 7.75rem; }
 #panel-chat.schedule-btn-on #upload-status,
-html.schedule-btn-on #quote-chip,
-html.schedule-btn-on #upload-status { padding-right: 7.75rem; }
+html.schedule-btn-on #upload-status { margin-right: 7.75rem; }
 html.schedule-btn-off #schedule-btn { display: none !important; }
 #stack-time, .stack-edit select { text-transform: none; letter-spacing: 0; }
 .hdr-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 12px; border: none; border-radius: 8px; background: transparent; color: var(--text-main); font-family: inherit; font-size: 0.9375rem; font-weight: 650; text-align: left; cursor: pointer; line-height: 1.3; }
@@ -2882,51 +2882,178 @@ var name = 'Pasted image ' + pastedImageCount + '.' + extFromMime(mime);
 try { return new File([blob], name, { type: mime }); } catch (e) { return null; }
 }
 
+var CLIPBOARD_READ_MS = 3000;
+
+function pasteUsesTouch() {
+try {
+if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true;
+} catch (e) {}
+var ua = navigator.userAgent || '';
+if (/iPhone|iPad|iPod|Android|Mobile|Tablet|Silk|Kindle|PlayBook/i.test(ua)) return true;
+if (/Macintosh|Mac OS X/i.test(ua) && navigator.maxTouchPoints > 1) return true;
+return false;
+}
+
+function pasteImageHint() {
+if (pasteUsesTouch()) return 'Long-press the message box and choose Paste.';
+var platform = '';
+var uaPlatform = '';
+try { platform = navigator.platform || ''; } catch (e) { platform = ''; }
+try { uaPlatform = (navigator.userAgentData && navigator.userAgentData.platform) || ''; } catch (e2) { uaPlatform = ''; }
+var ua = navigator.userAgent || '';
+if (/Mac/i.test(platform) || /Mac/i.test(uaPlatform) || /Macintosh|Mac OS X/i.test(ua)) {
+return 'Press Cmd+V in the message box to paste your image.';
+}
+return 'Press Ctrl+V in the message box to paste your image.';
+}
+
+function noClipboardImageNote() {
+if (pasteUsesTouch()) return 'No image was on the clipboard. Copy a photo, then try Paste image again, or long-press the message box and choose Paste.';
+return 'No image was on the clipboard. Copy a photo, then try Paste image again. ' + pasteImageHint();
+}
+
+function showPasteImageFallback() {
+showUploadNote(pasteImageHint(), true);
+focusComposer();
+}
+
+function promiseWithTimeout(pending, ms) {
+return new Promise(function(resolve, reject) {
+var settled = false;
+var timer = setTimeout(function() {
+if (settled) return;
+settled = true;
+reject(new Error('timeout'));
+}, ms);
+Promise.resolve(pending).then(function(value) {
+if (settled) return;
+settled = true;
+clearTimeout(timer);
+resolve(value);
+}, function(err) {
+if (settled) return;
+settled = true;
+clearTimeout(timer);
+reject(err || new Error('clipboard'));
+});
+});
+}
+
+function blobToText(blob) {
+if (!blob) return Promise.resolve('');
+if (typeof blob.text === 'function') {
+return Promise.resolve(blob.text()).then(function(text) {
+return String(text || '');
+}).catch(function() { return ''; });
+}
+return new Promise(function(resolve) {
+try {
+var reader = new FileReader();
+reader.onload = function() { resolve(String(reader.result || '')); };
+reader.onerror = function() { resolve(''); };
+reader.readAsText(blob);
+} catch (e) { resolve(''); }
+});
+}
+
+function usableClipboardText(text) {
+var value = String(text || '').replace(/\uFFFC/g, '');
+if (!value.replace(/\s/g, '').length) return '';
+return value;
+}
+
+function clipboardItemsPayload(items) {
+var jobs = [];
+var files = [];
+var texts = [];
+Array.prototype.forEach.call(items || [], function(item) {
+var types = item && item.types ? Array.prototype.slice.call(item.types) : [];
+types.forEach(function(mime) {
+var kind = String(mime || '').toLowerCase();
+if (!item.getType) return;
+if (kind.indexOf('image/') === 0) {
+jobs.push(Promise.resolve(item.getType(mime)).then(function(blob) {
+var file = fileFromClipboardBlob(blob, mime);
+if (file) files.push(file);
+}).catch(function() {}));
+return;
+}
+if (kind.indexOf('text/plain') === 0) {
+jobs.push(Promise.resolve(item.getType(mime)).then(function(blob) {
+return blobToText(blob);
+}).then(function(text) {
+var usable = usableClipboardText(text);
+if (usable) texts.push(usable);
+}).catch(function() {}));
+}
+});
+});
+return Promise.all(jobs).then(function() {
+return { files: files, text: texts[0] || '' };
+});
+}
+
+function readClipboardPlainText(clip) {
+if (!clip || typeof clip.readText !== 'function') return Promise.resolve('');
+var pending;
+try { pending = clip.readText(); } catch (e) { return Promise.resolve(''); }
+if (!pending || typeof pending.then !== 'function') return Promise.resolve('');
+return promiseWithTimeout(pending, CLIPBOARD_READ_MS).then(function(text) {
+return usableClipboardText(text);
+}).catch(function() { return ''; });
+}
+
+function insertClipboardText(text) {
+var el = document.getElementById('cinput');
+var start = el && typeof el.selectionStart === 'number' ? el.selectionStart : null;
+var end = el && typeof el.selectionEnd === 'number' ? el.selectionEnd : null;
+var statusDiv = document.getElementById('upload-status');
+if (statusDiv && statusDiv.classList.contains('error')) showUploadNote('', false);
+focusComposer();
+if (el && start != null) {
+try { el.selectionStart = start; el.selectionEnd = end; } catch (e) {}
+}
+insertComposerText(text);
+}
+
 function pasteImageFromClipboard() {
-var blocked = 'The browser blocked clipboard access. Long-press the message box and choose Paste, or allow clipboard permission and try again.';
-var unavailable = 'This browser cannot read a copied image from the button. Long-press the message box and choose Paste.';
 var clip = navigator.clipboard;
 if (!window.isSecureContext || !clip || typeof clip.read !== 'function') {
-showUploadNote(unavailable, true);
-focusComposer();
+showPasteImageFallback();
 return;
 }
 var pending;
 try { pending = clip.read(); } catch (err) {
-showUploadNote(blocked, true);
-focusComposer();
+showPasteImageFallback();
 return;
 }
 if (!pending || typeof pending.then !== 'function') {
-showUploadNote(unavailable, true);
-focusComposer();
+showPasteImageFallback();
 return;
 }
-pending.then(function(items) {
-var jobs = [];
-var files = [];
-Array.prototype.forEach.call(items || [], function(item) {
-var types = item && item.types ? Array.prototype.slice.call(item.types) : [];
-types.forEach(function(mime) {
-if (String(mime || '').toLowerCase().indexOf('image/') !== 0 || !item.getType) return;
-jobs.push(Promise.resolve(item.getType(mime)).then(function(blob) {
-var file = fileFromClipboardBlob(blob, mime);
-if (file) files.push(file);
-}));
-});
-});
-return Promise.all(jobs).then(function() { return files; });
-}).then(function(files) {
-if (!files || !files.length) {
-showUploadNote('No image was on the clipboard. Copy a photo, then try Paste image again, or long-press the message box and choose Paste.', true);
-focusComposer();
-return;
-}
+promiseWithTimeout(pending, CLIPBOARD_READ_MS).then(function(items) {
+return clipboardItemsPayload(items);
+}).then(function(payload) {
+var files = payload.files;
+if (files && files.length) {
 addPendingUploads(files);
 focusComposer();
-}).catch(function() {
-showUploadNote(blocked, true);
+return;
+}
+if (payload.text) {
+insertClipboardText(payload.text);
+return;
+}
+return readClipboardPlainText(clip).then(function(text) {
+if (text) {
+insertClipboardText(text);
+return;
+}
+showUploadNote(noClipboardImageNote(), true);
 focusComposer();
+});
+}).catch(function() {
+showPasteImageFallback();
 });
 }
 

@@ -37,8 +37,13 @@ assert(html.includes('addPendingUploads(images)'), 'paste must use the shared pi
 assert(html.includes('addPendingUploads(files)'), 'clipboard.read must use the shared pipeline');
 assert(html.includes('id="attach-paste"') && html.includes('>Paste image<'), 'Paste image action missing');
 assert(html.includes('clip.read'), 'Paste image must call navigator.clipboard.read');
-assert(html.includes('The browser blocked clipboard access.'), 'clipboard block fallback missing');
-assert(html.includes('Long-press the message box and choose Paste'), 'iOS paste fallback missing');
+assert(html.includes('readText'), 'Paste image must fall back to clipboard.readText');
+assert(/CLIPBOARD_READ_MS\s*=\s*3000/.test(html), 'clipboard read timeout missing');
+assert(html.includes('Press Cmd+V in the message box to paste your image.'), 'Mac paste hint missing');
+assert(html.includes('Press Ctrl+V in the message box to paste your image.'), 'desktop paste hint missing');
+assert(html.includes('Long-press the message box and choose Paste.'), 'touch paste hint missing');
+assert(!html.includes('The browser blocked clipboard access.'), 'desktop clipboard hint still says the browser blocked access');
+assert(!html.includes('This browser cannot read a copied image from the button.'), 'old desktop long-press fallback still present');
 assert(html.includes('id="sel-ask"') && html.includes('Ask about this'), 'selection ask action missing');
 assert(html.includes('id="text-size-btn"'), 'text size control missing');
 assert(html.includes('Add to My Stack?'), 'stack suggestion card missing');
@@ -452,12 +457,29 @@ async function main() {
       check(picker.accept.indexOf('image/*') !== -1, 'file picker accept changed');
 
       clearPendingFiles();
+      input.value = 'before paste';
+      input.focus();
       document.getElementById('upload-btn').click();
       document.getElementById('attach-paste').click();
-      await new Promise(function(resolve) { setTimeout(resolve, 300); });
-      var status = document.getElementById('upload-status').textContent || '';
-      check(/clipboard|Long-press the message box and choose Paste/.test(status), 'paste button fallback was: ' + status);
-      check(window.__chipCount() === 0 || /file ready/.test(status), 'paste button left the composer in a bad state: ' + status);
+      var status = '';
+      var pasteStarted = Date.now();
+      for (var waitI = 0; waitI < 45; waitI++) {
+        status = document.getElementById('upload-status').textContent || '';
+        if (status) break;
+        await new Promise(function(resolve) { setTimeout(resolve, 100); });
+      }
+      check(Date.now() - pasteStarted < 4000, 'paste hint took too long: ' + status);
+      check(status === pasteImageHint(), 'paste button fallback was: ' + status + ' expected ' + pasteImageHint());
+      check(document.activeElement === input, 'paste fallback did not focus the message box');
+      check(input.value === 'before paste', 'denied paste changed the composer');
+      check(window.__chipCount() === 0, 'denied paste added a chip');
+      showUploadNote('This phone-width note should stay clear of the Schedule button even when the message wraps onto more than one line.', true);
+      var statusEl = document.getElementById('upload-status');
+      var sched = document.getElementById('schedule-btn');
+      var sr = statusEl.getBoundingClientRect();
+      var br = sched.getBoundingClientRect();
+      check(sr.width > 0 && br.width > 0 && sched.hidden !== true, 'note or schedule button missing');
+      check(sr.right <= br.left + 1, 'schedule button covers the note (note right ' + Math.round(sr.right) + ', button left ' + Math.round(br.left) + ')');
 
       document.getElementById('text-size-btn').click();
       var pop = document.getElementById('text-size-popover');
@@ -487,6 +509,205 @@ async function main() {
     })()`);
     assert(Array.isArray(rest) && rest.length === 0, (rest || []).join(' | ') || 'browser checks returned nothing');
 
+    const originalUa = await evaluate(cdp, 'navigator.userAgent');
+    async function emulate(metrics, userAgent) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', metrics);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: !!metrics.mobile });
+      if (userAgent) await cdp.send('Emulation.setUserAgentOverride', { userAgent: userAgent });
+    }
+    async function pasteButtonResult() {
+      return evaluate(cdp, `(async function() {
+        var input = document.getElementById('cinput');
+        input.value = 'untouched';
+        clearPendingFiles();
+        showUploadNote('', false);
+        document.getElementById('attach-paste').click();
+        var status = '';
+        var started = Date.now();
+        for (var i = 0; i < 45; i++) {
+          status = document.getElementById('upload-status').textContent || '';
+          if (status) break;
+          await new Promise(function(resolve) { setTimeout(resolve, 100); });
+        }
+        return {
+          status: status,
+          hint: pasteImageHint(),
+          touch: pasteUsesTouch(),
+          ms: Date.now() - started,
+          focused: document.activeElement && document.activeElement.id,
+          value: input.value,
+          ua: navigator.userAgent,
+          coarse: window.matchMedia('(pointer: coarse)').matches
+        };
+      })()`);
+    }
+    const desktopMetrics = { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false };
+    await emulate(desktopMetrics, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    const windowsHint = await pasteButtonResult();
+    assert(windowsHint.touch === false, 'windows desktop was treated as touch: ' + JSON.stringify(windowsHint));
+    assert(windowsHint.status === 'Press Ctrl+V in the message box to paste your image.', 'windows hint was ' + JSON.stringify(windowsHint));
+    assert(windowsHint.focused === 'cinput', 'windows hint did not focus the message box');
+    assert(windowsHint.value === 'untouched', 'denied windows paste changed the composer');
+    assert(windowsHint.ms < 4000, 'windows hint took ' + windowsHint.ms + 'ms');
+    const windowsEmpty = await evaluate(cdp, 'noClipboardImageNote()');
+    assert(windowsEmpty.indexOf('Long-press') === -1, 'desktop empty clipboard still says long-press: ' + windowsEmpty);
+    assert(windowsEmpty.indexOf('Press Ctrl+V in the message box to paste your image.') !== -1, 'desktop empty clipboard hint was ' + windowsEmpty);
+
+    await emulate(desktopMetrics, 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+    const macHint = await pasteButtonResult();
+    assert(macHint.status === 'Press Cmd+V in the message box to paste your image.', 'mac hint was ' + JSON.stringify(macHint));
+    assert(macHint.focused === 'cinput', 'mac hint did not focus the message box');
+
+    await emulate({ width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1');
+    const phoneHint = await pasteButtonResult();
+    assert(phoneHint.touch === true, 'phone was not detected as touch: ' + JSON.stringify(phoneHint));
+    assert(phoneHint.status === 'Long-press the message box and choose Paste.', 'phone hint was ' + JSON.stringify(phoneHint));
+    assert(phoneHint.focused === 'cinput', 'phone hint did not focus the message box');
+
+    await emulate({ width: 390, height: 844, deviceScaleFactor: 1, mobile: true }, originalUa);
+    try {
+      await browser.send('Browser.grantPermissions', {
+        origin: 'http://127.0.0.1:' + started.port,
+        permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite']
+      });
+    } catch (err) {
+      fail('could not grant clipboard permission: ' + (err && err.message));
+    }
+    const granted = await evaluate(cdp, `(async function() {
+      var errors = [];
+      function check(cond, message) { if (!cond) errors.push(message); }
+      clearPendingFiles();
+      var input = document.getElementById('cinput');
+      input.value = 'Hello world';
+      input.focus();
+      input.setSelectionRange(6, 11);
+      await navigator.clipboard.writeText('labs');
+      document.getElementById('attach-paste').click();
+      for (var i = 0; i < 30; i++) {
+        if (input.value !== 'Hello world') break;
+        await new Promise(function(resolve) { setTimeout(resolve, 50); });
+      }
+      check(input.value === 'Hello labs', 'clipboard text was ' + JSON.stringify(input.value));
+      check(window.__chipCount() === 0, 'text clipboard added a chip');
+      check(!/No image was on the clipboard/.test(document.getElementById('upload-status').textContent || ''), 'text clipboard showed the no-image note');
+
+      clearPendingFiles();
+      input.value = 'keep me';
+      var file = await window.__pngFile('labs.png', '#1a6b3c');
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
+      document.getElementById('attach-paste').click();
+      for (var j = 0; j < 30; j++) {
+        if (window.__chipCount() > 0) break;
+        await new Promise(function(resolve) { setTimeout(resolve, 50); });
+      }
+      await window.__waitImages();
+      check(window.__chipCount() === 1, 'granted image paste chips ' + window.__chipCount());
+      check(input.value === 'keep me', 'granted image paste changed the text');
+      check(/1 file ready/.test(document.getElementById('upload-status').textContent || ''), 'granted image note was ' + document.getElementById('upload-status').textContent);
+
+      var mode = 'real';
+      var realClip = navigator.clipboard;
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        get: function() {
+          if (mode === 'plain') {
+            return {
+              read: function() {
+                return Promise.resolve([{
+                  types: ['text/plain'],
+                  getType: function() { return Promise.resolve(new Blob(['CBC 12'], { type: 'text/plain' })); }
+                }]);
+              },
+              readText: function() { return Promise.resolve('ignored by readText'); }
+            };
+          }
+          if (mode === 'read-text') {
+            return {
+              read: function() { return Promise.resolve([]); },
+              readText: function() { return Promise.resolve('from readText'); }
+            };
+          }
+          if (mode === 'image-and-text') {
+            return {
+              read: function() {
+                return Promise.resolve([{
+                  types: ['image/png', 'text/plain'],
+                  getType: function(mime) {
+                    if (String(mime).indexOf('text/plain') === 0) return Promise.resolve(new Blob(['do not insert'], { type: 'text/plain' }));
+                    return Promise.resolve(new Blob(['png'], { type: 'image/png' }));
+                  }
+                }]);
+              },
+              readText: function() { return Promise.resolve('do not insert'); }
+            };
+          }
+          if (mode === 'hang') {
+            return {
+              read: function() { return new Promise(function() {}); },
+              readText: function() { return Promise.resolve('should-not-insert'); }
+            };
+          }
+          return realClip;
+        }
+      });
+
+      clearPendingFiles();
+      input.value = 'A ';
+      input.focus();
+      input.setSelectionRange(2, 2);
+      mode = 'plain';
+      document.getElementById('attach-paste').click();
+      for (var k = 0; k < 20; k++) {
+        if (input.value !== 'A ') break;
+        await new Promise(function(resolve) { setTimeout(resolve, 25); });
+      }
+      check(input.value === 'A CBC 12', 'clipboard item text was ' + JSON.stringify(input.value));
+
+      input.value = 'B ';
+      input.focus();
+      input.setSelectionRange(2, 2);
+      mode = 'read-text';
+      document.getElementById('attach-paste').click();
+      for (var n = 0; n < 20; n++) {
+        if (input.value !== 'B ') break;
+        await new Promise(function(resolve) { setTimeout(resolve, 25); });
+      }
+      check(input.value === 'B from readText', 'readText fallback was ' + JSON.stringify(input.value));
+      check(window.__chipCount() === 0, 'readText fallback added a chip');
+
+      clearPendingFiles();
+      input.value = 'keep text';
+      mode = 'image-and-text';
+      document.getElementById('attach-paste').click();
+      for (var p = 0; p < 20; p++) {
+        if (window.__chipCount() > 0) break;
+        await new Promise(function(resolve) { setTimeout(resolve, 25); });
+      }
+      check(window.__chipCount() === 1, 'image-and-text paste chips ' + window.__chipCount());
+      check(input.value === 'keep text', 'image-and-text paste inserted text');
+
+      clearPendingFiles();
+      showUploadNote('', false);
+      input.value = 'still here';
+      mode = 'hang';
+      var hangStarted = Date.now();
+      document.getElementById('attach-paste').click();
+      var hangStatus = '';
+      for (var q = 0; q < 50; q++) {
+        hangStatus = document.getElementById('upload-status').textContent || '';
+        if (hangStatus) break;
+        await new Promise(function(resolve) { setTimeout(resolve, 100); });
+      }
+      var hangMs = Date.now() - hangStarted;
+      check(hangStatus === pasteImageHint(), 'hung clipboard hint was ' + hangStatus);
+      check(hangMs >= 2500 && hangMs < 4500, 'hung clipboard resolved in ' + hangMs + 'ms');
+      check(input.value === 'still here', 'hung clipboard inserted text');
+      check(document.activeElement === input, 'hung clipboard did not focus the message box');
+      mode = 'real';
+      return errors;
+    })()`);
+    assert(Array.isArray(granted) && granted.length === 0, (granted || []).join(' | ') || 'granted clipboard checks returned nothing');
+
     const stat1 = fs.statSync(shot1Path);
     const stat2 = fs.statSync(shot2Path);
     assert(stat1.size > 1000, 'first screenshot was empty');
@@ -499,9 +720,26 @@ async function main() {
     fail(err && err.stack ? err.stack : String(err));
   } finally {
     if (cdp) cdp.close();
-    chrome.kill('SIGKILL');
+    if (chrome.exitCode == null && chrome.signalCode == null) chrome.kill('SIGKILL');
+    await new Promise(function(resolve) {
+      if (chrome.exitCode != null || chrome.signalCode != null) { resolve(); return; }
+      chrome.once('exit', resolve);
+      setTimeout(resolve, 3000);
+    });
     started.server.close();
-    fs.rmSync(userData, { recursive: true, force: true });
+    var removed = false;
+    var removeError = null;
+    for (var attempt = 0; attempt < 5; attempt++) {
+      try {
+        fs.rmSync(userData, { recursive: true, force: true });
+        removed = true;
+        break;
+      } catch (err) {
+        removeError = err;
+        await new Promise(function(resolve) { setTimeout(resolve, 100); });
+      }
+    }
+    if (!removed && removeError) throw removeError;
   }
 }
 
