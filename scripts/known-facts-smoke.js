@@ -157,6 +157,8 @@ const second = buildMemoryContext({
 const secondMessages = second.messages.map(function(message) { return String(message.content); }).join('\n');
 assert(secondMessages.indexOf("I'm on testosterone") === -1, 'session 2 restated the original sentence');
 assert(second.prompt.indexOf('Testosterone (TRT)') !== -1, 'session 2 prompt dropped TRT');
+assert(second.reminder.indexOf('APPLY THESE FACTS IN THIS REPLY: Testosterone (TRT)') === 0, second.reminder);
+assert(second.reminder.indexOf('name each of these') !== -1, second.reminder);
 assert(second.messages[second.messages.length - 1].content.indexOf('recovery peptide') !== -1, 'session 2 dropped the new question');
 
 const labsPrompt = buildMemoryContext({

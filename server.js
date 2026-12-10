@@ -570,6 +570,7 @@ app.post('/chat', async (req, res) => {
     const sourcingText = sourcingContextText(productCatalogs, prepared, body.activeStack, guidance.sourcingOptions);
     systemWithContext += '\n\n' + formatAvailabilityNote(catalogAvailability(productCatalogs, sourcingText));
     if (guidance.turnNote) systemWithContext += '\n\n' + guidance.turnNote;
+    if (memory.reminder) systemWithContext += '\n\n' + memory.reminder;
     console.log('[chat] activeStack=' + (stackBlock ? 'yes' : 'no') + ' showProtocol=' + (guidance.policy.showProtocol ? 'yes' : 'no') + ' objection=' + (guidance.policy.objection ? 'yes' : 'no'));
 
     const response = await fetch('https://api.anthropic.com/v1/messages', {
