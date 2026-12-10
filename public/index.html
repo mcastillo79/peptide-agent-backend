@@ -412,6 +412,10 @@ body.dark .status-btn.on { background: var(--accent); color: #04140a; border-col
 .pro-done { display: none; font-size: 0.8125rem; font-weight: 650; color: var(--accent); }
 .pro-error { min-height: 16px; color: #c53030; font-size: 0.75rem; margin-top: 6px; }
 .section-label { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-soft); margin: 16px 0 8px; }
+#known-facts { margin-top: 22px; }
+#known-facts h3 { font-size: 1rem; color: var(--text-main); margin-bottom: 4px; }
+#known-facts .stack-form { margin-top: 10px; margin-bottom: 0; }
+.fact-cat { font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-soft); }
 #print-report, #lab-print { display: none; }
 .pro-badge { display: inline-block; margin-left: 6px; padding: 2px 6px; border-radius: 999px; background: var(--header-bg); color: #fff; font-size: 0.625rem; font-weight: 800; letter-spacing: 0.06em; line-height: 1.4; vertical-align: middle; }
 body.dark .pro-badge { background: var(--accent); color: #04140a; }
@@ -807,6 +811,30 @@ To personalize my guidance, tell me:<br>
 </div>
 <div id="stack-pro"></div>
 <div id="stack-list" aria-live="polite"></div>
+<div id="known-facts">
+<h3>What Scout remembers</h3>
+<p class="panel-lead">Facts from your chats, plus your stack and recent labs, are included in every reply. Edit or remove anything that is wrong.</p>
+<div id="known-facts-list"></div>
+<div class="stack-form">
+<div class="intake-field">
+<label for="fact-category">Type</label>
+<select id="fact-category">
+<option value="medication">Medication or hormone</option>
+<option value="peptide">Peptide</option>
+<option value="goal">Goal</option>
+<option value="condition">Condition</option>
+<option value="lab">Lab</option>
+<option value="preference">Preference</option>
+</select>
+</div>
+<div class="intake-field">
+<label for="fact-text">Fact</label>
+<input type="text" id="fact-text" placeholder="e.g. On testosterone (TRT)" autocomplete="off" maxlength="160">
+</div>
+<div id="fact-error" class="pro-error"></div>
+<button type="button" class="quiz-next" id="fact-add">Add fact</button>
+</div>
+</div>
 <div class="pro-card">
 <h2>Scout Pro — Coming Soon</h2>
 <p>Priority AI is still on the way.</p>
@@ -923,6 +951,7 @@ To personalize my guidance, tell me:<br>
 <script src="/lab-markers.js"></script>
 <script src="/lab-compare.js"></script>
 <script src="/routine-stack.js"></script>
+<script src="/known-facts.js"></script>
 <script>
 var firebaseConfig = {
 apiKey: "AIzaSyAHFCT6TJycKe_IGDKz00aa5gqxx1FqLL0",
@@ -997,6 +1026,7 @@ stack: loadStack(),
 labHistory: loadLabHistory(),
 proWaitlist: localStorage.getItem('proWaitlist') === 'true',
 scheduleUi: scheduleUiPayload(),
+knownFacts: loadKnownFacts(),
 lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
 }, { merge: true }).then(function() {
 knownCloudMsgCount = hist.length;
@@ -1727,11 +1757,31 @@ finishIntake('');
 }
 
 function resetMemory() {
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
+try {
+localStorage.removeItem('peptideKnownFacts');
 localStorage.removeItem('peptideUserProfile');
 localStorage.removeItem('peptideBloodwork');
 localStorage.removeItem('peptideChatHistory');
 localStorage.removeItem('peptideUserEmail');
+} catch (e) {}
+var done = false;
+function finish() {
+if (done) return;
+done = true;
 location.reload();
+}
+setTimeout(finish, 1500);
+try {
+if (email && window.firebase && firebase.apps && firebase.apps.length && firebase.firestore) {
+firebase.firestore().collection('users').doc(email).set({
+knownFacts: { version: 1, items: [], dismissed: [] }
+}, { merge: true }).then(finish, finish);
+return;
+}
+} catch (e) {}
+finish();
 }
 
 var restoreBusy = false;
@@ -1985,6 +2035,7 @@ return db.collection('users').doc(lower).get();
 }
 
 function applyRestoredAccount(email, data) {
+localStorage.removeItem('peptideKnownFacts');
 localStorage.removeItem('peptideUserProfile');
 localStorage.removeItem('peptideBloodwork');
 localStorage.removeItem('peptideUserStack');
@@ -2000,6 +2051,7 @@ if (data.bloodwork) localStorage.setItem('peptideBloodwork', data.bloodwork);
 if (Array.isArray(data.stack)) localStorage.setItem('peptideUserStack', JSON.stringify(data.stack));
 if (Array.isArray(data.labHistory)) localStorage.setItem('peptideLabHistory', JSON.stringify(data.labHistory));
 if (data.proWaitlist) localStorage.setItem('proWaitlist', 'true');
+if (data.knownFacts) localStorage.setItem('peptideKnownFacts', JSON.stringify(data.knownFacts));
 if (Array.isArray(data.messages)) localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(data.messages));
 applyScheduleUiFromCloud(data.scheduleUi);
 }
@@ -2085,6 +2137,7 @@ function loadMemory() {
 var userEmail = localStorage.getItem('peptideUserEmail');
 if (!userEmail) {
 renderMemoryUI(null);
+refreshKnownFacts();
 historyReady = true;
 scrollToBottom();
 renderStack();
@@ -2094,6 +2147,7 @@ return;
 }
 if (!window.firebase || !firebase.apps || !firebase.apps.length) {
 renderMemoryUI(userEmail);
+refreshKnownFacts();
 historyReady = true;
 scrollToBottom();
 renderStack();
@@ -2107,6 +2161,7 @@ var data = doc.exists ? (doc.data() || {}) : null;
 if (data) {
 if (Array.isArray(data.stack)) localStorage.setItem('peptideUserStack', JSON.stringify(data.stack));
 if (Array.isArray(data.labHistory)) localStorage.setItem('peptideLabHistory', JSON.stringify(data.labHistory));
+if (data.knownFacts) localStorage.setItem('peptideKnownFacts', JSON.stringify(data.knownFacts));
 if (data.proWaitlist) localStorage.setItem('proWaitlist', 'true');
 applyScheduleUiFromCloud(data.scheduleUi);
 if (data.profile) {
@@ -2125,6 +2180,7 @@ renderProState();
 pushMissingCloud(userEmail, data);
 var rendered = renderMemoryUI(userEmail);
 if (!rendered) {
+refreshKnownFacts();
 historyReady = true;
 return;
 }
@@ -2157,14 +2213,18 @@ lastOffer = { el: el, text: msg.content, userText: previousUser };
 if (lastOffer) offerStackSuggestions(lastOffer.el, lastOffer.text, lastOffer.userText);
 console.log('Loaded conversation history from cloud');
 if (!holdChatMutation(box)) scrollToBottom();
+refreshKnownFacts();
 }
 applyCloudMessages();
+} else {
+refreshKnownFacts();
 }
 historyReady = true;
 scrollToBottom();
 }).catch(function(e) {
 console.log('Could not reach saved conversation, using local data only');
 renderMemoryUI(userEmail);
+refreshKnownFacts();
 historyReady = true;
 scrollToBottom();
 });
@@ -2234,6 +2294,8 @@ var parsed = JSON.parse(d);
 if (parsed.type === 'error') {
 sawError = true;
 showStreamError(friendlyStreamError(parsed));
+} else if (parsed.type === 'known_facts' && parsed.facts) {
+saveKnownFacts(parsed.facts);
 } else if (parsed.type === 'content_block_delta' && parsed.delta && parsed.delta.text) {
 fullText += parsed.delta.text;
 msgDiv._streamText = fullText;
@@ -2393,6 +2455,7 @@ stack: loadStack(),
 labHistory: loadLabHistory(),
 proWaitlist: localStorage.getItem('proWaitlist') === 'true',
 scheduleUi: scheduleUiPayload(),
+knownFacts: loadKnownFacts(),
 lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
 }, { merge: true }).then(function() {
 console.log('Conversation saved to cloud');
@@ -3072,6 +3135,7 @@ var panels = document.querySelectorAll('#wrap .panel');
 for (var j = 0; j < panels.length; j++) {
 panels[j].classList.toggle('active', panels[j].id === 'panel-' + name);
 }
+if (name === 'stack') renderKnownFacts();
 if (name === 'chat') {
 requestAnimationFrame(function() {
 var next = document.getElementById('msgs');
@@ -3879,7 +3943,90 @@ return [item.name || '', item.dose || '', item.schedule || '', item.status || ''
 }));
 }
 
+function loadKnownFacts() {
+try {
+var raw = JSON.parse(localStorage.getItem('peptideKnownFacts') || '');
+if (window.KnownFacts) return window.KnownFacts.normalizeFacts(raw);
+if (raw && typeof raw === 'object') return raw;
+} catch (e) {}
+return window.KnownFacts ? window.KnownFacts.emptyFacts() : { version: 1, items: [], dismissed: [] };
+}
+
+function syncKnownFacts(facts) {
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
+if (!email || !window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) return;
+firebase.firestore().collection('users').doc(email).set({
+knownFacts: facts,
+lastUpdated: firebase.firestore.FieldValue.serverTimestamp()
+}, { merge: true }).catch(function() {});
+}
+
+function saveKnownFacts(facts, options) {
+var clean = window.KnownFacts ? window.KnownFacts.normalizeFacts(facts) : facts;
+try { localStorage.setItem('peptideKnownFacts', JSON.stringify(clean)); } catch (e) {}
+if (!options || options.cloud !== false) syncKnownFacts(clean);
+renderKnownFacts();
+return clean;
+}
+
+function recentLabsPayload() {
+var sorted = loadLabHistory().slice().sort(function(a, b) {
+return String(a && a.date || '').localeCompare(String(b && b.date || ''));
+});
+return sorted.slice(-3).map(function(lab) {
+return {
+date: lab.date || '',
+biomarkers: cleanBiomarkers(lab.biomarkers).slice(0, 40)
+};
+});
+}
+
+function refreshKnownFacts() {
+if (!window.KnownFacts) return loadKnownFacts();
+var prev = '';
+try { prev = localStorage.getItem('peptideKnownFacts') || ''; } catch (e) {}
+var next = window.KnownFacts.absorbMessages(loadKnownFacts(), hist, { labs: recentLabsPayload() });
+if (JSON.stringify(next) === prev) {
+renderKnownFacts();
+return next;
+}
+return saveKnownFacts(next);
+}
+
+function renderKnownFacts() {
+var list = document.getElementById('known-facts-list');
+if (!list || !window.KnownFacts) return;
+var active = document.activeElement;
+if (active && active.getAttribute && active.getAttribute('data-fact-edit')) return;
+var facts = loadKnownFacts();
+if (!facts.items || !facts.items.length) {
+list.innerHTML = '<p class="empty-note">Nothing saved yet. Mention a medication, goal, or condition in chat, or add it here.</p>';
+return;
+}
+list.innerHTML = facts.items.map(function(item) {
+var label = window.KnownFacts.CATEGORY_LABELS[item.category] || 'Fact';
+return '<article class="stack-item"><div class="stack-top"><div style="flex:1;min-width:0"><div class="fact-cat">' + escapeHtml(label) + '</div><div class="intake-field"><input type="text" data-fact-edit data-key="' + escapeAttr(item.key) + '" value="' + escapeAttr(item.text) + '" maxlength="160" aria-label="' + escapeAttr(label) + '"></div></div><button type="button" class="mini-btn danger" data-fact-remove data-key="' + escapeAttr(item.key) + '">Remove</button></div></article>';
+}).join('');
+}
+
+function addKnownFactFromForm() {
+if (!window.KnownFacts) return;
+var category = document.getElementById('fact-category');
+var input = document.getElementById('fact-text');
+var err = document.getElementById('fact-error');
+var text = input ? input.value.trim() : '';
+if (!text) {
+if (err) err.textContent = 'Enter a fact to remember.';
+return;
+}
+saveKnownFacts(window.KnownFacts.addUserFact(loadKnownFacts(), category ? category.value : 'medication', text));
+if (input) input.value = '';
+if (err) err.textContent = '';
+}
+
 function chatRequestBody(maxTokens) {
+refreshKnownFacts();
 var activeStack = activeStackPayload();
 var key = stackSendKey(activeStack);
 var stackChanged = lastSentStackKey !== null && key !== lastSentStackKey;
@@ -3889,7 +4036,9 @@ model: 'claude-haiku-4-5-20251001',
 max_tokens: maxTokens,
 messages: hist,
 activeStack: activeStack,
-stackChanged: stackChanged
+stackChanged: stackChanged,
+knownFacts: loadKnownFacts(),
+labs: recentLabsPayload()
 });
 }
 
@@ -5106,6 +5255,10 @@ if (!data || !Array.isArray(data.labHistory)) {
 var labs = loadLabHistory();
 if (labs.length) { patch.labHistory = labs; need = true; }
 }
+if (!data || !data.knownFacts || !Array.isArray(data.knownFacts.items)) {
+var remembered = loadKnownFacts();
+if (remembered.items && remembered.items.length) { patch.knownFacts = remembered; need = true; }
+}
 if (localStorage.getItem('proWaitlist') === 'true' && !(data && data.proWaitlist)) {
 patch.proWaitlist = true;
 need = true;
@@ -5324,6 +5477,29 @@ var meta = sourceMeta(node.getAttribute('href') || '');
 if (!meta) return;
 trackClick(meta.partner, node.href || node.getAttribute('href'), meta.state, 'chat');
 });
+var factAdd = document.getElementById('fact-add');
+if (factAdd) factAdd.addEventListener('click', addKnownFactFromForm);
+var factText = document.getElementById('fact-text');
+if (factText) factText.addEventListener('keydown', function(e) {
+if (e.key === 'Enter') {
+e.preventDefault();
+addKnownFactFromForm();
+}
+});
+var factList = document.getElementById('known-facts-list');
+if (factList) {
+factList.addEventListener('click', function(e) {
+var btn = e.target;
+while (btn && btn !== factList && !(btn.getAttribute && btn.getAttribute('data-fact-remove'))) btn = btn.parentNode;
+if (!btn || btn === factList || !window.KnownFacts) return;
+saveKnownFacts(window.KnownFacts.dismissFact(loadKnownFacts(), btn.getAttribute('data-key')));
+});
+factList.addEventListener('change', function(e) {
+var input = e.target;
+if (!input || !input.getAttribute || !input.getAttribute('data-fact-edit') || !window.KnownFacts) return;
+saveKnownFacts(window.KnownFacts.editFact(loadKnownFacts(), input.getAttribute('data-key'), input.value));
+});
+}
 document.getElementById('stack-name').addEventListener('keydown', function(e) {
 if (e.key === 'Enter') {
 e.preventDefault();
