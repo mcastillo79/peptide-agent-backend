@@ -90,6 +90,15 @@ const cvsPitch = guardSourcingText(
 assert.ok(/CVS/i.test(cvsPitch), cvsPitch);
 assert.ok(!/available through CVS/i.test(cvsPitch), cvsPitch);
 
+const implied = guardSourcingText([
+  'Since you\'re on TRT, ask your prescribing physician.',
+  'They can write a prescription that you fill through a compounding pharmacy of their recommendation.',
+  'Many TRT clinics stock it or have established relationships with pharmacies that do.'
+].join(' '), catalogs, 'Where can I source HCG?');
+assert.ok(/prescribing physician/i.test(implied), implied);
+assert.ok(!/compounding pharmacy/i.test(implied), implied);
+assert.ok(!/pharmacies that/i.test(implied), implied);
+
 const bpcReply = 'BPC-157 is in both catalogs. For pharmaceutical-grade BPC-157 through our licensed 503A compounding pharmacy partner, see: ' + PHARMACY_FL + ' and ' + PHARMACY_NY + '. Altura USA Sups: ' + ALTURA + '.';
 const bpcKept = guardSourcingText(bpcReply, catalogs, 'Tell me about BPC-157');
 assert.ok(bpcKept.indexOf(PHARMACY_FL) !== -1, bpcKept);
