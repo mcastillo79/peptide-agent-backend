@@ -52,7 +52,8 @@ assert(again.pending.length === 0, 'already stored tail was pending');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
 assert(html.indexOf('mergeHistories') !== -1, 'page does not merge histories');
-assert(html.indexOf("collection('transcript')") !== -1, 'page does not store per-message transcripts');
+assert(html.indexOf("reason: 'message'") !== -1, 'page does not store new messages as snapshot records');
+assert(html.indexOf("where('reason', '==', 'message')") !== -1, 'page does not load saved messages');
 function sliceFn(source, start, end) {
   var from = source.indexOf(start);
   var to = source.indexOf(end, from + start.length);

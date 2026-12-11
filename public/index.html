@@ -2116,12 +2116,17 @@ if (!window.firebase || !firebase.apps || !firebase.apps.length || !firebase.fir
 var db = firebase.firestore();
 pending.forEach(function(message) {
 if (!message || !message.id || !message.role || !message.content) return;
-db.collection('users').doc(email).collection('transcript').doc(message.id).set({
+db.collection('users').doc(email).collection('snapshots').add({
+email: email,
+reason: 'message',
+messageCount: 1,
+messages: [{
 id: message.id,
 role: message.role,
 content: message.content,
 seq: typeof message.seq === 'number' ? message.seq : Date.now()
-}, { merge: true }).catch(function() {});
+}]
+}).catch(function() {});
 });
 }
 
@@ -2131,13 +2136,17 @@ if (!email || !window.firebase || !firebase.apps || !firebase.apps.length || !fi
 resolve([]);
 return;
 }
-firebase.firestore().collection('users').doc(email).collection('transcript').orderBy('seq').get().then(function(snap) {
+firebase.firestore().collection('users').doc(email).collection('snapshots').where('reason', '==', 'message').get().then(function(snap) {
 var rows = [];
 snap.forEach(function(doc) {
 var data = doc.data() || {};
-if (!data.content || (data.role !== 'user' && data.role !== 'assistant')) return;
-rows.push({ id: data.id || doc.id, role: data.role, content: data.content, seq: data.seq || 0 });
+var list = Array.isArray(data.messages) ? data.messages : [];
+list.forEach(function(item) {
+if (!item || !item.content || (item.role !== 'user' && item.role !== 'assistant')) return;
+rows.push({ id: item.id || doc.id, role: item.role, content: item.content, seq: item.seq || 0 });
 });
+});
+rows.sort(function(a, b) { return (a.seq || 0) - (b.seq || 0); });
 resolve(rows);
 }).catch(function() { resolve([]); });
 });
