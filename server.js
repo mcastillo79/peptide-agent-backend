@@ -7,7 +7,7 @@ const { Pinecone } = require('@pinecone-database/pinecone');
 const OpenAI = require('openai');
 const fs = require('fs');
 const crypto = require('crypto');
-const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
+const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, catalogChipItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
 const { pipeFilteredChatStream } = require('./lib/chat-stream');
 const { buildChatGuidance } = require('./lib/reply-policy');
 const { looksLikeSupplementLabel, isLabUnit, filterLabMarkers } = require('./lib/lab-markers');
@@ -138,6 +138,10 @@ app.get('/transcript.js', function(req, res) {
 
 app.get('/educational-disclaimer.js', function(req, res) {
   sendLibScript(res, 'educational-disclaimer.js');
+});
+
+app.get('/stack-chips.js', function(req, res) {
+  sendLibScript(res, 'stack-chips.js');
 });
 
 app.get('/', (req, res) => {
@@ -814,7 +818,10 @@ app.get('/api/catalogs', function(req, res) {
 });
 
 app.get('/api/catalog-names', function(req, res) {
-  res.json({ names: catalogMatchNames(productCatalogs) });
+  res.json({
+    names: catalogMatchNames(productCatalogs),
+    items: catalogChipItems(productCatalogs)
+  });
 });
 
 app.post('/api/suggested-items', function(req, res) {
