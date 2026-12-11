@@ -18,7 +18,7 @@ const { standingRules } = require('../lib/reply-policy');
 
 const PHARMACY = 'https://bit.ly/RXpeptides';
 const catalogs = loadCatalogs();
-const policy = { showProtocol: false, objection: null, stackNames: [], substantiveTurn: true };
+const policy = { showProtocol: false, objection: null, stackNames: [], substantiveTurn: true, allowAddOffer: false };
 const contextText = 'Where can I source HCG?';
 const head = [
   'Several physicians, including Dr. Seeds and Dr. Bachmeyer, discuss BPC-157 as a research peptide.',
@@ -34,6 +34,8 @@ const tail = [
   'HCG is typically available through your 503A pharmacy (Rite-Away or similar).',
   '',
   'For pharmaceutical-grade peptides through our licensed 503A compounding pharmacy partner, see: ' + PHARMACY + ' (Florida) and http://bit.ly/sterile503aPpharmacyNY (New York).',
+  '',
+  'Want me to add magnesium to your stack?',
   '',
   'Your current protocol',
   '',
@@ -84,6 +86,7 @@ function assertGuarded(text, label) {
   assert.ok(text.indexOf('250 mcg') === -1, label + ' kept an invented dose: ' + text);
   assert.ok(text.indexOf(EDUCATIONAL_REMINDER) !== -1, label + ' dropped the educational reminder: ' + text);
   assert.ok(text.indexOf('Your current protocol') === -1, label + ' kept a protocol recap: ' + text);
+  assert.ok(!/want me to add/i.test(text), label + ' kept an add-to-stack offer: ' + text);
 }
 
 function listen(server) {
