@@ -131,6 +131,10 @@ app.get('/known-facts.js', function(req, res) {
   sendLibScript(res, 'known-facts.js');
 });
 
+app.get('/transcript.js', function(req, res) {
+  sendLibScript(res, 'transcript.js');
+});
+
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
