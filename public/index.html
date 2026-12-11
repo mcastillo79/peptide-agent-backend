@@ -952,6 +952,7 @@ To personalize my guidance, tell me:<br>
 <script src="/lab-compare.js"></script>
 <script src="/routine-stack.js"></script>
 <script src="/known-facts.js"></script>
+<script src="/transcript.js"></script>
 <script>
 var firebaseConfig = {
 apiKey: "AIzaSyAHFCT6TJycKe_IGDKz00aa5gqxx1FqLL0",
@@ -1019,7 +1020,6 @@ var profile = null;
 try { profile = profileStr ? JSON.parse(profileStr) : null; } catch (e) { profile = null; }
 db.collection('users').doc(userEmail).set({
 email: userEmail,
-messages: hist,
 profile: profile,
 bloodwork: bloodwork,
 stack: loadStack(),
@@ -1726,10 +1726,8 @@ var banner = document.getElementById('memory-banner');
 document.getElementById('memory-greeting').textContent = email ? 'Conversation saved - ' + email : 'Profile saved - ' + name;
 banner.style.display = 'flex';
 var contextMsg = 'My profile: Name: ' + name + '. Age/Sex: ' + age + '. State: ' + state + '. Primary goal: ' + goal + '. Conditions/medications: ' + conditions + '. Peptide experience: ' + experience + '. Please keep this context in mind throughout our conversation.';
-hist.push({ role: 'user', content: contextMsg });
-saveChatHistory();
-saveConversationAuto();
-hist.push({ role: 'assistant', content: 'Thanks ' + name + '! Your profile is saved. You are focused on ' + goal + '. How can I help you today?' });
+appendHist('user', contextMsg);
+appendHist('assistant', 'Thanks ' + name + '! Your profile is saved. You are focused on ' + goal + '. How can I help you today?');
 saveChatHistory();
 saveConversationAuto();
 addMsg('bot', 'Thanks <strong>' + escapeHtml(name) + '</strong>! Your profile is saved. Next time you visit I will remember you. You are focused on <strong>' + escapeHtml(goal) + '</strong>. What would you like to know?');
@@ -2098,7 +2096,81 @@ setRestoreError('Something went wrong trying to restore your account. Please try
 });
 }
 
-function renderMemoryUI(userEmail) {
+function appendHist(role, content) {
+var message = {
+id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+role: role,
+content: content,
+seq: Date.now()
+};
+hist.push(message);
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
+uploadPending(email, [message]);
+return message;
+}
+
+function uploadPending(email, pending) {
+if (!email || !pending || !pending.length) return;
+if (!window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) return;
+var db = firebase.firestore();
+pending.forEach(function(message) {
+if (!message || !message.id || !message.role || !message.content) return;
+db.collection('users').doc(email).collection('transcript').doc(message.id).set({
+id: message.id,
+role: message.role,
+content: message.content,
+seq: typeof message.seq === 'number' ? message.seq : Date.now()
+}, { merge: true }).catch(function() {});
+});
+}
+
+function loadTranscript(email) {
+return new Promise(function(resolve) {
+if (!email || !window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) {
+resolve([]);
+return;
+}
+firebase.firestore().collection('users').doc(email).collection('transcript').orderBy('seq').get().then(function(snap) {
+var rows = [];
+snap.forEach(function(doc) {
+var data = doc.data() || {};
+if (!data.content || (data.role !== 'user' && data.role !== 'assistant')) return;
+rows.push({ id: data.id || doc.id, role: data.role, content: data.content, seq: data.seq || 0 });
+});
+resolve(rows);
+}).catch(function() { resolve([]); });
+});
+}
+
+function paintHistory(profile, bloodworkNote) {
+var box = document.getElementById('msgs');
+if (!box) return;
+if (holdChatMutation(box)) {
+deferredChatRebuild = function() { paintHistory(profile, bloodworkNote); };
+return;
+}
+var name = profile && profile.name ? profile.name : 'there';
+var goal = profile && profile.goal ? profile.goal : 'your goals';
+box.innerHTML = '';
+addMsg('bot', 'Welcome back, <strong>' + escapeHtml(name) + '</strong>! Focused on <strong>' + escapeHtml(goal) + '</strong>.' + (bloodworkNote || '') + ' How can I help you today?', false);
+var lastOffer = null;
+var previousUser = '';
+hist.slice(2).forEach(function(msg) {
+if (msg.role === 'user') {
+previousUser = msg.content || '';
+addMsg('usr', displayUserMsg(msg.content), false);
+} else {
+var el = addMsg('bot', fmt(msg.content), false);
+attachRoutineAdd(el, msg.content);
+lastOffer = { el: el, text: msg.content, userText: previousUser };
+}
+});
+if (lastOffer) offerStackSuggestions(lastOffer.el, lastOffer.text, lastOffer.userText);
+if (!holdChatMutation(box)) scrollToBottom();
+}
+
+function renderMemoryUI(userEmail, options) {
 var profileStr = localStorage.getItem('peptideUserProfile');
 if (!profileStr && !userEmail) {
 document.getElementById('intake-overlay').style.display = 'flex';
@@ -2124,12 +2196,16 @@ if (bloodwork) {
 contextMsg += ' My previously uploaded bloodwork results: ' + bloodwork;
 }
 contextMsg += ' Please keep this context in mind and personalize your guidance accordingly.';
-hist.push({ role: 'user', content: contextMsg });
-saveChatHistory();
 var bloodworkNote = bloodwork ? ' <em style="font-size:0.75rem;color:var(--text-soft);">Bloodwork on file</em>' : '';
-hist.push({ role: 'assistant', content: 'Welcome back, ' + profile.name + '! You are focused on ' + profile.goal + '.' + bloodworkNote + ' How can I help you today?' });
+if (!(options && options.deferHistory)) {
+if (!hist.length) {
+appendHist('user', contextMsg);
+appendHist('assistant', 'Welcome back, ' + profile.name + '! You are focused on ' + profile.goal + '. How can I help you today?');
 saveChatHistory();
-addMsg('bot', 'Welcome back, <strong>' + profile.name + '</strong>! Focused on <strong>' + profile.goal + '</strong>.' + bloodworkNote + ' How can I help you today?', false);
+saveConversationAuto();
+}
+paintHistory(profile, bloodworkNote);
+}
 return { profile: profile, bloodworkNote: bloodworkNote };
 }
 
@@ -2178,49 +2254,28 @@ renderStack();
 renderLabs();
 renderProState();
 pushMissingCloud(userEmail, data);
-var rendered = renderMemoryUI(userEmail);
+var localSnapshot = hist.slice();
+var rendered = renderMemoryUI(userEmail, { deferHistory: true });
 if (!rendered) {
 refreshKnownFacts();
 historyReady = true;
 return;
 }
-if (doc.exists && doc.data().messages && doc.data().messages.length > 2) {
-var cloudMessages = doc.data().messages;
-function applyCloudMessages() {
-if (busy || userMessageCount > 0) return;
-var box = document.getElementById('msgs');
-if (holdChatMutation(box)) {
-deferredChatRebuild = applyCloudMessages;
-return;
-}
-hist = cloudMessages;
+var legacy = [];
+if (doc.exists && doc.data() && Array.isArray(doc.data().messages)) legacy = doc.data().messages;
+loadTranscript(userEmail).then(function(tail) {
+var merged = window.Transcript ? window.Transcript.mergeHistories(localSnapshot, legacy, tail) : { messages: localSnapshot.length >= legacy.length ? localSnapshot : legacy, pending: [] };
+hist = merged.messages;
+saveChatHistory();
 knownCloudMsgCount = hist.length;
+uploadPending(userEmail, merged.pending);
 maybeWriteSnapshot(userEmail, 'load');
-box.innerHTML = '';
-addMsg('bot', 'Welcome back, <strong>' + rendered.profile.name + '</strong>! Focused on <strong>' + rendered.profile.goal + '</strong>.' + rendered.bloodworkNote + ' How can I help you today?', false);
-var lastOffer = null;
-var previousUser = '';
-hist.slice(2).forEach(function(msg) {
-if (msg.role === 'user') {
-previousUser = msg.content || '';
-addMsg('usr', displayUserMsg(msg.content), false);
-} else {
-var el = addMsg('bot', fmt(msg.content), false);
-attachRoutineAdd(el, msg.content);
-lastOffer = { el: el, text: msg.content, userText: previousUser };
-}
-});
-if (lastOffer) offerStackSuggestions(lastOffer.el, lastOffer.text, lastOffer.userText);
-console.log('Loaded conversation history from cloud');
-if (!holdChatMutation(box)) scrollToBottom();
+paintHistory(rendered.profile, rendered.bloodworkNote);
 refreshKnownFacts();
-}
-applyCloudMessages();
-} else {
-refreshKnownFacts();
-}
 historyReady = true;
 scrollToBottom();
+});
+return;
 }).catch(function(e) {
 console.log('Could not reach saved conversation, using local data only');
 renderMemoryUI(userEmail);
@@ -2313,7 +2368,7 @@ reader.read().then(function(result) {
 if (result.done) {
 if (buffer.trim()) consumeLine(buffer);
 if (fullText) {
-hist.push({ role: 'assistant', content: fullText });
+appendHist('assistant', fullText);
 saveChatHistory();
 saveConversationAuto();
 msgDiv._streamText = fullText;
@@ -2358,7 +2413,7 @@ busy = true;
 document.getElementById('sbtn').disabled = true;
 shouldAutoScroll = true;
 addMsg('usr', displayUserMsg(text));
-hist.push({ role: 'user', content: text });
+appendHist('user', text);
 saveChatHistory();
 saveConversationAuto();
 userMessageCount++;
@@ -2448,7 +2503,6 @@ var profile = null;
 try { profile = profileStr ? JSON.parse(profileStr) : null; } catch (e) { profile = null; }
 db.collection('users').doc(email).set({
 email: email,
-messages: hist,
 profile: profile,
 bloodwork: bloodwork,
 stack: loadStack(),
@@ -2632,7 +2686,7 @@ if (note) uploadPrompt += '\n\nUser message: ' + note;
 uploadPrompt += '\n\nBased on this information and the expert protocols in your knowledge base, please provide comprehensive guidance and recommendations.';
 shouldAutoScroll = true;
 addMsg('usr', displayUserMsg(uploadPrompt));
-hist.push({ role: 'user', content: uploadPrompt });
+appendHist('user', uploadPrompt);
 saveChatHistory();
 saveConversationAuto();
 showUploadNote('Analyzing your bloodwork...', false);
