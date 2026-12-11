@@ -14,7 +14,8 @@ const {
   standingRules,
   applyReplyPolicy,
   userAskedForProtocol,
-  userChangedProtocol
+  userChangedProtocol,
+  userAskedToAdd
 } = require('../lib/reply-policy');
 const { EDUCATIONAL_REMINDER } = require('../lib/educational-disclaimer');
 
@@ -87,6 +88,40 @@ assert.ok(!/add your current protocol/i.test(askClean), askClean);
 
 const physicianClose = ORDINARY + ' Talk with your physician before you add a peptide to your stack.';
 assert.ok(applyReplyPolicy(physicianClose, ordinary.policy).indexOf('add a peptide to your stack') !== -1);
+
+const MENTION = 'Iron and magnesium come up often in general nutrition talks. Dr. Huberman and Dr. Rhonda Patrick have both discussed those minerals as background, not as a prescription.';
+const NAG = MENTION + '\n\nWant me to add magnesium to your stack?';
+const mention = guidanceFor('What do you think about iron and magnesium?');
+assert.strictEqual(mention.policy.allowAddOffer, false);
+assert.ok(mention.turnNote.indexOf('ADD NOTE') !== -1, mention.turnNote);
+assert.ok(mention.turnNote.indexOf('Do not offer to add') !== -1, mention.turnNote);
+assert.ok(mention.standingRules.indexOf('Want me to add it to your stack?') !== -1, mention.standingRules);
+const mentionClean = applyReplyPolicy(NAG, mention.policy);
+assert.ok(mentionClean.indexOf('Iron and magnesium come up often') !== -1, mentionClean);
+assert.ok(/magnesium/i.test(mentionClean), mentionClean);
+assert.ok(!/want me to add/i.test(mentionClean), mentionClean);
+assert.ok(!/add magnesium to your stack/i.test(mentionClean), mentionClean);
+[
+  'Would you like me to add iron to your protocol?',
+  'Should I add magnesium to your stack?',
+  'I can add magnesium to your stack if you want.',
+  'Let me know if you want me to add it to your protocol.'
+].forEach(function(offer) {
+  const cleaned = applyReplyPolicy(MENTION + ' ' + offer, mention.policy);
+  assert.ok(cleaned.indexOf(offer) === -1, cleaned);
+  assert.ok(cleaned.indexOf('Iron and magnesium come up often') !== -1, cleaned);
+});
+
+const askedAdd = guidanceFor('add magnesium to my stack');
+assert.strictEqual(userAskedToAdd('add magnesium to my stack'), true);
+assert.strictEqual(userAskedToAdd('Please add iron to my protocol'), true);
+assert.strictEqual(userAskedToAdd('Should I add magnesium to my stack?'), false);
+assert.strictEqual(userAskedToAdd('What do you think about iron and magnesium?'), false);
+assert.strictEqual(askedAdd.policy.allowAddOffer, true);
+assert.strictEqual(askedAdd.policy.showProtocol, true);
+assert.ok(/explicitly asked to add/i.test(askedAdd.turnNote), askedAdd.turnNote);
+const keptOffer = applyReplyPolicy(NAG, askedAdd.policy);
+assert.ok(/want me to add magnesium to your stack/i.test(keptOffer), keptOffer);
 
 const asked = guidanceFor('What\'s my current protocol?');
 assert.strictEqual(asked.policy.showProtocol, true);
@@ -279,6 +314,14 @@ const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   assert.ok(budgeted.indexOf('keep you on') === -1, budgeted);
   assert.ok(budgeted.indexOf('worth staying') === -1, budgeted);
   assert.ok(countName(budgeted, 'FerroGlow') <= 1, budgeted);
+
+  const noOffer = streamedText(await runStream(chunkEvents(NAG), 'What do you think about iron and magnesium?', mention.policy));
+  assert.ok(noOffer.indexOf('Iron and magnesium come up often') !== -1, noOffer);
+  assert.ok(!/want me to add/i.test(noOffer), noOffer);
+  assert.ok(!/add magnesium to your stack/i.test(noOffer), noOffer);
+
+  const keptStream = streamedText(await runStream(chunkEvents(NAG), 'add magnesium to my stack', askedAdd.policy));
+  assert.ok(/want me to add magnesium to your stack/i.test(keptStream), keptStream);
 
   const advice = 'ARA-290 has been studied in preclinical models. The word protocol can appear in a normal explanation of research use without listing what the user is already taking.';
   const untouched = streamedText(await runStream(chunkEvents(advice), 'What protocol for ARA-290?', ordinary.policy));
