@@ -198,6 +198,8 @@ assert(note.indexOf('Do not mention these notes') !== -1, note);
 assert(note.indexOf('PROTOCOL NOTE: HIDE') !== -1, note);
 
 const serverSource = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
+const jobSource = fs.readFileSync(path.join(ROOT, 'lib', 'chat-jobs.js'), 'utf8');
+const chatSource = serverSource + '\n' + jobSource;
 [
   'NEVER use the brand name "Greenstone"',
   'Do NOT mention the user\'s physician',
@@ -208,7 +210,7 @@ const serverSource = fs.readFileSync(path.join(ROOT, 'server.js'), 'utf8');
   'guidance.standingRules',
   'guidance.turnNote'
 ].forEach(function(needle) {
-  if (serverSource.indexOf(needle) === -1) fail('server.js missing ' + needle);
+  if (chatSource.indexOf(needle) === -1) fail('chat path missing ' + needle);
 });
 
 const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
