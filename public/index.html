@@ -2115,7 +2115,9 @@ if (!email || !pending || !pending.length) return;
 if (!window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) return;
 var db = firebase.firestore();
 pending.forEach(function(message) {
-if (!message || !message.id || !message.role || !message.content) return;
+if (!message || !message.role || !message.content) return;
+if (!message.id) message.id = 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+if (typeof message.seq !== 'number') message.seq = Date.now();
 db.collection('users').doc(email).collection('snapshots').add({
 email: email,
 reason: 'message',
@@ -2124,7 +2126,7 @@ messages: [{
 id: message.id,
 role: message.role,
 content: message.content,
-seq: typeof message.seq === 'number' ? message.seq : Date.now()
+seq: message.seq
 }]
 }).catch(function() {});
 });
@@ -2275,9 +2277,9 @@ if (doc.exists && doc.data() && Array.isArray(doc.data().messages)) legacy = doc
 loadTranscript(userEmail).then(function(tail) {
 var merged = window.Transcript ? window.Transcript.mergeHistories(localSnapshot, legacy, tail) : { messages: localSnapshot.length >= legacy.length ? localSnapshot : legacy, pending: [] };
 hist = merged.messages;
+uploadPending(userEmail, merged.pending);
 saveChatHistory();
 knownCloudMsgCount = hist.length;
-uploadPending(userEmail, merged.pending);
 maybeWriteSnapshot(userEmail, 'load');
 paintHistory(rendered.profile, rendered.bloodworkNote);
 refreshKnownFacts();
