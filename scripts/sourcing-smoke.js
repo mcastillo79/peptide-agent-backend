@@ -146,7 +146,7 @@ const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'u
 [
   'catalogAvailability',
   'formatAvailabilityNote',
-  'pipeFilteredChatStream',
+  'createFilteredSession',
   'Not in pharmacy catalog',
   'not currently on the pharmacy\'s list',
   PHARMACY_FL,

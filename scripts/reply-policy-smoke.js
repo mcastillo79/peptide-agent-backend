@@ -289,8 +289,8 @@ const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   'function chatRequestBody',
   'stackChanged: stackChanged',
   'lastSentStackKey !== null && key !== lastSentStackKey',
-  'chatRequestBody(5000)',
-  'chatRequestBody(8000)'
+  'chatRequestBody(opts.maxTokens || 5000, assistantMessageId)',
+  'maxTokens: 8000'
 ].forEach(function(needle) {
   if (html.indexOf(needle) === -1) fail('index.html missing ' + needle);
 });

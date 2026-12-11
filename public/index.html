@@ -201,6 +201,7 @@ html.schedule-btn-off #schedule-btn { display: none !important; }
 .usr { align-self: flex-end; background: var(--header-bg); color: #fff; border-radius: 16px 4px 16px 16px; }
 body.dark .usr { background: #1f6feb; }
 .err { align-self: flex-start; background: #fff5f5; border: 1px solid #fed7d7; color: #c53030; border-radius: 4px 16px 16px 16px; font-size: 0.8125rem; }
+.err-retry { display: inline-block; margin-top: 8px; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.8125rem; cursor: pointer; }
 .msg a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .msg.bot, .msg.usr { position: relative; padding-right: 44px; }
 .msg-copy { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--border-col); background: var(--card-bg); color: var(--text-soft); padding: 0; margin: 0; cursor: pointer; font-family: inherit; opacity: 1; visibility: visible; z-index: 1; }
@@ -976,6 +977,7 @@ To personalize my guidance, tell me:<br>
 <script src="/known-facts.js"></script>
 <script src="/transcript.js"></script>
 <script src="/educational-disclaimer.js"></script>
+<script src="/resume-history.js"></script>
 <script src="/stack-chips.js"></script>
 <script>
 var firebaseConfig = {
@@ -1004,6 +1006,7 @@ var routineSheetReturn = null;
 var SUGGEST_DISMISS_KEY = 'peptideSuggestDismissed';
 var hist = [];
 var busy = false;
+var liveAnswer = null;
 var CHAT_STORAGE_KEY = 'peptideChatHistory';
 var SCHEDULE_OPEN_KEY = 'peptideScheduleOpen';
 var SCHEDULE_SHOW_KEY = 'peptideScheduleShow';
@@ -2320,7 +2323,7 @@ var userEmail = localStorage.getItem('peptideUserEmail');
 if (!userEmail) {
 renderMemoryUI(null);
 refreshKnownFacts();
-historyReady = true;
+markHistoryReady();
 scrollToBottom();
 renderStack();
 renderLabs();
@@ -2330,7 +2333,7 @@ return;
 if (!window.firebase || !firebase.apps || !firebase.apps.length) {
 renderMemoryUI(userEmail);
 refreshKnownFacts();
-historyReady = true;
+markHistoryReady();
 scrollToBottom();
 renderStack();
 renderLabs();
@@ -2364,7 +2367,7 @@ var localSnapshot = hist.slice();
 var rendered = renderMemoryUI(userEmail, { deferHistory: true });
 if (!rendered) {
 refreshKnownFacts();
-historyReady = true;
+markHistoryReady();
 return;
 }
 var legacy = [];
@@ -2378,7 +2381,7 @@ knownCloudMsgCount = hist.length;
 maybeWriteSnapshot(userEmail, 'load');
 paintHistory(rendered.profile, rendered.bloodworkNote);
 refreshKnownFacts();
-historyReady = true;
+markHistoryReady();
 scrollToBottom();
 });
 return;
@@ -2386,7 +2389,7 @@ return;
 console.log('Could not reach saved conversation, using local data only');
 renderMemoryUI(userEmail);
 refreshKnownFacts();
-historyReady = true;
+markHistoryReady();
 scrollToBottom();
 });
 }
@@ -2399,8 +2402,332 @@ function escapeAttr(s) {
 return escapeHtml(s).split('"').join('&quot;');
 }
 
+function markHistoryReady() {
+historyReady = true;
+scheduleInflightResume();
+}
+
+function removeStreamError() {
+var el = document.getElementById('stream-error');
+if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+
+function showJobFailure(message) {
+removeStreamError();
+showTyping(false);
+var el = addMsg('err', escapeHtml(message || 'The agent could not finish that answer.') + '<br><button type="button" class="err-retry">Try again</button>');
+if (!el) return;
+el.id = 'stream-error';
+var btn = el.querySelector('.err-retry');
+if (btn) btn.addEventListener('click', function() { retryLastAnswer(); });
+}
+
+function readInflight() {
+try {
+var raw = localStorage.getItem('peptideInflightJob');
+if (!raw) return null;
+var parsed = JSON.parse(raw);
+if (!parsed || !parsed.id) return null;
+return parsed;
+} catch (e) {
+return null;
+}
+}
+
+function rememberInflight(id, messageId) {
+if (!id) return null;
+var existing = readInflight();
+var payload = {
+id: id,
+messageId: messageId || (existing && existing.id === id ? existing.messageId : '') || '',
+startedAt: existing && existing.id === id && existing.startedAt ? existing.startedAt : Date.now()
+};
+try { localStorage.setItem('peptideInflightJob', JSON.stringify(payload)); } catch (e) {}
+return payload;
+}
+
+function clearInflight() {
+try { localStorage.removeItem('peptideInflightJob'); } catch (e) {}
+}
+
+function inflightFresh(saved) {
+if (!saved || !saved.startedAt) return false;
+return (Date.now() - saved.startedAt) < 30 * 60 * 1000;
+}
+
+function assistantAlreadyKept(messageId, text) {
+var i;
+for (i = 0; i < hist.length; i++) {
+if (messageId && hist[i] && hist[i].id === messageId) return true;
+}
+if (!text) return false;
+for (i = hist.length - 1; i >= 0; i--) {
+if (!hist[i]) continue;
+if (hist[i].role === 'assistant' && hist[i].content === text) return true;
+if (hist[i].role === 'user') break;
+}
+return false;
+}
+
+function commitAssistantText(messageId, text) {
+if (!text) return false;
+var added = false;
+if (window.ResumeHistory && ResumeHistory.commitAssistant) {
+added = !!ResumeHistory.commitAssistant(hist, {
+id: messageId || '',
+role: 'assistant',
+content: text,
+seq: Date.now()
+}).added;
+if (added) {
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
+uploadPending(email, [hist[hist.length - 1]]);
+}
+} else if (!assistantAlreadyKept(messageId, text)) {
+appendHist('assistant', text);
+added = true;
+}
+saveChatHistory();
+saveConversationAuto();
+return added;
+}
+
+function openAnswerBubble() {
+var msgs = document.getElementById('msgs');
+if (!msgs) return null;
+var msgDiv = document.createElement('div');
+msgDiv.className = 'msg bot';
+msgs.appendChild(msgDiv);
+return msgDiv;
+}
+
+function paintLiveAnswer(text, done) {
+if (!liveAnswer || !liveAnswer.msgDiv) return '';
+var merged = text || '';
+if (window.ResumeHistory && ResumeHistory.mergeStreamText) {
+merged = ResumeHistory.mergeStreamText(liveAnswer.fullText, text, !!done);
+}
+liveAnswer.fullText = merged;
+if (!merged) return '';
+liveAnswer.msgDiv._streamText = merged;
+liveAnswer.msgDiv._streamDone = !!done;
+if (done) liveAnswer.msgDiv._streamNeedsCopy = true;
+if (paintStreamBubble(liveAnswer.msgDiv)) {
+var msgs = document.getElementById('msgs');
+var follow = shouldAutoScroll || distanceFromBottom(msgs) <= STICKY_BOTTOM_PX;
+if (follow) scrollToBottom();
+else updateJumpButton();
+}
+return merged;
+}
+
+function finishLiveAnswer(text) {
+if (!liveAnswer || liveAnswer.committed) return;
+var finalText = paintLiveAnswer(text, true) || liveAnswer.fullText || text || '';
+if (!finalText) {
+failLiveAnswer('The agent returned an empty response. Please try again.');
+return;
+}
+if (liveAnswer.pollTimer) {
+clearTimeout(liveAnswer.pollTimer);
+liveAnswer.pollTimer = null;
+}
+if (assistantAlreadyKept(liveAnswer.messageId, finalText)) {
+if (liveAnswer.recoveryBubble && liveAnswer.msgDiv && liveAnswer.msgDiv.parentNode) {
+liveAnswer.msgDiv.parentNode.removeChild(liveAnswer.msgDiv);
+}
+var keptOpts = liveAnswer.opts || {};
+liveAnswer.committed = true;
+liveAnswer = null;
+clearInflight();
+showTyping(false);
+finishStream(keptOpts);
+return;
+}
+liveAnswer.committed = true;
+showTyping(false);
+removeStreamError();
+commitAssistantText(liveAnswer.messageId, finalText);
+clearInflight();
+var msgDiv = liveAnswer.msgDiv;
+var fullText = finalText;
+var opts = liveAnswer.opts || {};
+liveAnswer = null;
+if (msgDiv) {
+offerStackSuggestions(msgDiv, fullText, latestUserText());
+attachRoutineAdd(msgDiv, fullText);
+}
+finishStream(opts);
+if (!opts.skipSaveModal) showSaveModal();
+}
+
+function failLiveAnswer(message) {
+var opts = {};
+if (liveAnswer) {
+if (liveAnswer.pollTimer) clearTimeout(liveAnswer.pollTimer);
+if (!liveAnswer.committed && liveAnswer.msgDiv && liveAnswer.msgDiv.parentNode) {
+liveAnswer.msgDiv.parentNode.removeChild(liveAnswer.msgDiv);
+}
+opts = liveAnswer.opts || {};
+liveAnswer.committed = true;
+liveAnswer = null;
+}
+clearInflight();
+showJobFailure(message);
+finishStream(opts);
+}
+
+function pollInflight(id, gen) {
+if (!liveAnswer || liveAnswer.id !== id || liveAnswer.committed) return;
+if (gen && liveAnswer.pollGen !== gen) return;
+fetch('/api/chat-jobs/' + encodeURIComponent(id), { cache: 'no-store' }).then(function(res) {
+if (!liveAnswer || liveAnswer.id !== id || liveAnswer.committed || (gen && liveAnswer.pollGen !== gen)) return null;
+if (!res.ok && res.status !== 404) throw new Error('status');
+if (res.status === 404) {
+if (assistantAlreadyKept(liveAnswer.messageId, liveAnswer.fullText) || !inflightFresh(readInflight())) {
+var opts = liveAnswer.opts || {};
+if (liveAnswer.recoveryBubble && liveAnswer.msgDiv && liveAnswer.msgDiv.parentNode) {
+liveAnswer.msgDiv.parentNode.removeChild(liveAnswer.msgDiv);
+}
+liveAnswer.committed = true;
+liveAnswer = null;
+clearInflight();
+showTyping(false);
+finishStream(opts);
+return null;
+}
+failLiveAnswer('That answer was interrupted and could not be recovered. Please try again.');
+return null;
+}
+return res.json();
+}).then(function(data) {
+if (!data || !liveAnswer || liveAnswer.id !== id || liveAnswer.committed || (gen && liveAnswer.pollGen !== gen)) return;
+if (data.messageId) {
+liveAnswer.messageId = data.messageId;
+rememberInflight(id, data.messageId);
+}
+if (data.knownFacts && !liveAnswer.factsApplied) {
+liveAnswer.factsApplied = true;
+saveKnownFacts(data.knownFacts);
+}
+if (data.status === 'complete') {
+finishLiveAnswer(data.text || '');
+return;
+}
+if (data.status === 'error') {
+failLiveAnswer(data.error || 'The agent could not finish that answer. Please try again.');
+return;
+}
+if (data.text) {
+showTyping(false);
+paintLiveAnswer(data.text, false);
+} else {
+showTyping(true);
+}
+liveAnswer.pollTimer = setTimeout(function() { pollInflight(id, gen); }, 1000);
+}).catch(function() {
+if (!liveAnswer || liveAnswer.id !== id || liveAnswer.committed || (gen && liveAnswer.pollGen !== gen)) return;
+liveAnswer.pollTimer = setTimeout(function() { pollInflight(id, gen); }, 1500);
+});
+}
+
+function startRecovery() {
+if (!liveAnswer || !liveAnswer.id || liveAnswer.committed) return;
+liveAnswer.recovering = true;
+liveAnswer.ignoreStream = true;
+liveAnswer.pollGen = (liveAnswer.pollGen || 0) + 1;
+if (liveAnswer.pollTimer) {
+clearTimeout(liveAnswer.pollTimer);
+liveAnswer.pollTimer = null;
+}
+try { if (liveAnswer.reader && liveAnswer.reader.cancel) liveAnswer.reader.cancel(); } catch (e) {}
+if (!liveAnswer.fullText) showTyping(true);
+pollInflight(liveAnswer.id, liveAnswer.pollGen);
+}
+
+function resumeSavedJob(saved) {
+if (!saved || !saved.id || !historyReady) return;
+if (liveAnswer && liveAnswer.id === saved.id) {
+startRecovery();
+return;
+}
+if (assistantAlreadyKept(saved.messageId, '')) {
+clearInflight();
+return;
+}
+busy = true;
+var sendBtn = document.getElementById('sbtn');
+if (sendBtn) sendBtn.disabled = true;
+liveAnswer = {
+id: saved.id,
+messageId: saved.messageId || '',
+msgDiv: openAnswerBubble(),
+fullText: '',
+committed: false,
+recovering: true,
+recoveryBubble: true,
+opts: {},
+factsApplied: false,
+pollTimer: null,
+ignoreStream: true,
+reader: null
+};
+showTyping(true);
+liveAnswer.pollGen = 1;
+pollInflight(saved.id, liveAnswer.pollGen);
+}
+
+function scheduleInflightResume() {
+if (!historyReady) return;
+var saved = readInflight();
+if (!saved || !saved.id) return;
+if (liveAnswer && liveAnswer.committed) return;
+if (liveAnswer && liveAnswer.id === saved.id) {
+startRecovery();
+return;
+}
+if (liveAnswer) return;
+resumeSavedJob(saved);
+}
+
+function onAnswerForeground() {
+if (liveAnswer && liveAnswer.id && !liveAnswer.committed) {
+startRecovery();
+return;
+}
+scheduleInflightResume();
+}
+
+function retryLastAnswer() {
+if (busy) return;
+if (!historyReady) {
+setTimeout(retryLastAnswer, 100);
+return;
+}
+removeStreamError();
+if (liveAnswer && liveAnswer.pollTimer) clearTimeout(liveAnswer.pollTimer);
+if (liveAnswer && !liveAnswer.committed && liveAnswer.msgDiv && liveAnswer.msgDiv.parentNode) {
+liveAnswer.msgDiv.parentNode.removeChild(liveAnswer.msgDiv);
+}
+liveAnswer = null;
+clearInflight();
+busy = true;
+var sendBtn = document.getElementById('sbtn');
+if (sendBtn) sendBtn.disabled = true;
+shouldAutoScroll = true;
+showTyping(true);
+scrollToBottom(true);
+postChat({
+maxTokens: pendingChatOpts.maxTokens || 5000,
+skipSaveModal: !!pendingChatOpts.skipSaveModal,
+streamError: pendingChatOpts.streamError || '',
+onDone: pendingChatOpts.onDone || null
+});
+}
+
 function showStreamError(message) {
-addMsg('err', escapeHtml(message || 'The agent could not answer just now. Please try again.'));
+showJobFailure(message);
 }
 
 function finishStream(opts) {
@@ -2424,28 +2751,53 @@ showTyping(false);
 if (!response.ok) {
 response.json().then(function(data) {
 var message = data && data.error && data.error.message;
-showStreamError(message || 'The agent could not answer just now. Please try again.');
+showJobFailure(message || 'The agent could not answer just now. Please try again.');
 }).catch(function() {
-showStreamError('The agent could not answer just now. Please try again.');
+showJobFailure('The agent could not answer just now. Please try again.');
 }).then(function() {
 finishStream(opts);
 });
 return;
 }
 if (!response.body || !response.body.getReader) {
-showStreamError('The agent could not answer just now. Please try again.');
+showJobFailure('The agent could not answer just now. Please try again.');
 finishStream(opts);
 return;
 }
+var jobId = '';
+var messageId = opts.assistantMessageId || '';
+try {
+jobId = response.headers.get('X-Chat-Job-Id') || '';
+if (response.headers.get('X-Chat-Message-Id')) messageId = response.headers.get('X-Chat-Message-Id');
+} catch (e) {}
+if (jobId) rememberInflight(jobId, messageId);
 var msgs = document.getElementById('msgs');
-var msgDiv = document.createElement('div');
+var msgDiv = openAnswerBubble();
+if (!msgDiv && msgs) {
+msgDiv = document.createElement('div');
 msgDiv.className = 'msg bot';
 msgs.appendChild(msgDiv);
+}
 var reader = response.body.getReader();
 var decoder = new TextDecoder();
 var fullText = '';
 var buffer = '';
 var sawError = false;
+var pendingFailure = '';
+liveAnswer = {
+id: jobId,
+messageId: messageId,
+msgDiv: msgDiv,
+fullText: '',
+committed: false,
+recovering: false,
+recoveryBubble: false,
+opts: opts,
+factsApplied: false,
+pollTimer: null,
+ignoreStream: false,
+reader: reader
+};
 function consumeLine(line) {
 if (line.indexOf('data: ') !== 0) return;
 var d = line.slice(6).trim();
@@ -2454,43 +2806,50 @@ try {
 var parsed = JSON.parse(d);
 if (parsed.type === 'error') {
 sawError = true;
-showStreamError(friendlyStreamError(parsed));
+pendingFailure = friendlyStreamError(parsed);
+} else if (parsed.type === 'job' && parsed.id) {
+jobId = parsed.id;
+if (parsed.messageId) messageId = parsed.messageId;
+if (liveAnswer) {
+liveAnswer.id = jobId;
+liveAnswer.messageId = messageId;
+}
+rememberInflight(jobId, messageId);
 } else if (parsed.type === 'known_facts' && parsed.facts) {
+if (liveAnswer) liveAnswer.factsApplied = true;
 saveKnownFacts(parsed.facts);
+} else if (parsed.type === 'replace' && typeof parsed.text === 'string') {
+if (liveAnswer && liveAnswer.ignoreStream) return;
+fullText = parsed.text;
+if (liveAnswer) liveAnswer.fullText = fullText;
+paintLiveAnswer(fullText, false);
 } else if (parsed.type === 'content_block_delta' && parsed.delta && parsed.delta.text) {
+if (liveAnswer && liveAnswer.ignoreStream) return;
 fullText += parsed.delta.text;
-msgDiv._streamText = fullText;
-msgDiv._streamDone = false;
-if (paintStreamBubble(msgDiv)) {
+if (liveAnswer) liveAnswer.fullText = fullText;
+if (liveAnswer && liveAnswer.msgDiv) {
+liveAnswer.msgDiv._streamText = fullText;
+liveAnswer.msgDiv._streamDone = false;
+if (paintStreamBubble(liveAnswer.msgDiv)) {
 var follow = shouldAutoScroll || distanceFromBottom(msgs) <= STICKY_BOTTOM_PX;
 if (follow) scrollToBottom();
 else updateJumpButton();
 }
 }
-} catch(e) {}
+}
+} catch (e) {}
 }
 function read() {
 reader.read().then(function(result) {
+if (!liveAnswer || liveAnswer.committed || liveAnswer.ignoreStream) return;
 if (result.done) {
 if (buffer.trim()) consumeLine(buffer);
-if (fullText) {
-appendHist('assistant', fullText);
-saveChatHistory();
-saveConversationAuto();
-msgDiv._streamText = fullText;
-msgDiv._streamDone = true;
-msgDiv._streamNeedsCopy = true;
-if (paintStreamBubble(msgDiv) && shouldAutoScroll) scrollToBottom();
-offerStackSuggestions(msgDiv, fullText, latestUserText());
-attachRoutineAdd(msgDiv, fullText);
-} else if (msgDiv.parentNode) {
-msgDiv.parentNode.removeChild(msgDiv);
+if (sawError) {
+failLiveAnswer(pendingFailure || 'The agent could not finish that answer. Please try again.');
+return;
 }
-if (!fullText && !sawError) {
-showStreamError('The agent returned an empty response. Please try again.');
-}
-finishStream(opts);
-if (fullText && !opts.skipSaveModal) showSaveModal();
+if (fullText) finishLiveAnswer(fullText);
+else failLiveAnswer('The agent returned an empty response. Please try again.');
 return;
 }
 buffer += decoder.decode(result.value, { stream: true });
@@ -2498,14 +2857,46 @@ var lines = buffer.split('\n');
 buffer = lines.pop();
 for (var i = 0; i < lines.length; i++) consumeLine(lines[i]);
 read();
-}).catch(function(streamErr) {
+}).catch(function() {
+if (!liveAnswer || liveAnswer.committed || liveAnswer.ignoreStream) return;
 showTyping(false);
-if (!fullText && msgDiv.parentNode) msgDiv.parentNode.removeChild(msgDiv);
-addMsg('err', opts.streamError || 'The connection dropped before the answer finished. Nothing was lost - ask again and the agent will pick up where it left off.');
-finishStream(opts);
+if (sawError) {
+failLiveAnswer(pendingFailure || 'The agent could not finish that answer. Please try again.');
+return;
+}
+if (liveAnswer.id) {
+startRecovery();
+return;
+}
+failLiveAnswer(opts.streamError || 'The connection dropped before the answer finished. Nothing was lost - ask again and the agent will pick up where it left off.');
 });
 }
 read();
+}
+
+var pendingChatOpts = {};
+
+function postChat(options) {
+var opts = options || {};
+var assistantMessageId = opts.assistantMessageId || ('m' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+opts.assistantMessageId = assistantMessageId;
+pendingChatOpts = {
+maxTokens: opts.maxTokens || 5000,
+skipSaveModal: !!opts.skipSaveModal,
+streamError: opts.streamError || '',
+onDone: opts.onDone || null
+};
+fetch(BACKEND, {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: chatRequestBody(opts.maxTokens || 5000, assistantMessageId)
+}).then(function(response) {
+streamResponse(response, opts);
+}).catch(function() {
+showTyping(false);
+showJobFailure(opts.streamError || 'The agent could not answer just now. Please try again.');
+finishStream(opts);
+});
 }
 
 function sendMsg(text) {
@@ -2525,18 +2916,7 @@ saveConversationAuto();
 userMessageCount++;
 showTyping(true);
 scrollToBottom(true);
-fetch(BACKEND, {
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: chatRequestBody(5000)
-}).then(function(response) {
-streamResponse(response);
-}).catch(function(e) {
-showTyping(false);
-addMsg('err', 'Error: ' + e.message);
-busy = false;
-document.getElementById('sbtn').disabled = false;
-});
+postChat({});
 }
 
 function capExcerpt(text) {
@@ -2798,22 +3178,11 @@ saveConversationAuto();
 showUploadNote('Analyzing your bloodwork...', false);
 showTyping(true);
 scrollToBottom(true);
-fetch(BACKEND, {
-method: 'POST',
-headers: { 'Content-Type': 'application/json' },
-body: chatRequestBody(8000)
-}).then(function(response) {
-streamResponse(response, {
+postChat({
+maxTokens: 8000,
 skipSaveModal: true,
 streamError: 'Connection dropped during file analysis.',
 onDone: finishBloodworkUi
-});
-}).catch(function() {
-showTyping(false);
-finishBloodworkUi();
-addMsg('err', 'Something went wrong analyzing those files. Please try again.');
-busy = false;
-document.getElementById('sbtn').disabled = false;
 });
 }).catch(function() {
 showUploadNote('Upload failed. Check your connection and try again.', true);
@@ -4191,12 +4560,14 @@ if (input) input.value = '';
 if (err) err.textContent = '';
 }
 
-function chatRequestBody(maxTokens) {
+function chatRequestBody(maxTokens, assistantMessageId) {
 refreshKnownFacts();
 var activeStack = activeStackPayload();
 var key = stackSendKey(activeStack);
 var stackChanged = lastSentStackKey !== null && key !== lastSentStackKey;
 lastSentStackKey = key;
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
 return JSON.stringify({
 model: 'claude-haiku-4-5-20251001',
 max_tokens: maxTokens,
@@ -4204,7 +4575,9 @@ messages: hist,
 activeStack: activeStack,
 stackChanged: stackChanged,
 knownFacts: loadKnownFacts(),
-labs: recentLabsPayload()
+labs: recentLabsPayload(),
+email: email,
+assistantMessageId: assistantMessageId || ''
 });
 }
 
@@ -5965,6 +6338,11 @@ showQuizStep(1);
 renderStack();
 renderLabs();
 renderProState();
+document.addEventListener('visibilitychange', function() {
+if (document.visibilityState === 'visible') onAnswerForeground();
+});
+window.addEventListener('pageshow', function() { onAnswerForeground(); });
+window.addEventListener('online', function() { onAnswerForeground(); });
 loadChatHistory();
 loadMemory();
 });

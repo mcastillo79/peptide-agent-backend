@@ -8,7 +8,8 @@ const OpenAI = require('openai');
 const fs = require('fs');
 const crypto = require('crypto');
 const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, catalogChipItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
-const { pipeFilteredChatStream } = require('./lib/chat-stream');
+const { createFilteredSession } = require('./lib/chat-stream');
+const { createJobRegistry, snapshotBody } = require('./lib/chat-jobs');
 const { buildChatGuidance } = require('./lib/reply-policy');
 const { looksLikeSupplementLabel, isLabUnit, filterLabMarkers } = require('./lib/lab-markers');
 const { prepareMessagesForModel, plainText, totalChars } = require('./lib/history-window');
@@ -45,6 +46,7 @@ const index = pc.index('peptide-agent', process.env.PINECONE_HOST);
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'peptide-agent-49020';
 const FIREBASE_WEB_API_KEY = process.env.FIREBASE_WEB_API_KEY || 'AIzaSyAHFCT6TJycKe_IGDKz00aa5gqxx1FqLL0';
 const FIRESTORE_TIMEOUT_MS = 8000;
+let chatJobs = null;
 
 const SYSTEM_PROMPT = `You are the Peptide Guidance Agent - an expert AI assistant trained on content from multiple leading peptide physicians and experts including Dr. Trevor Bachmeyer, Jay Campbell (a peptide/supplement protocol expert - NOT a physician, never call him "Dr. Campbell" or "Dr. Jay Campbell"), Dr. William Seeds (SSRP Institute), Dr. Rhonda Patrick, Dr. Kyle Gillett, Dr. Andrew Huberman, Dr. Rand McClain, Dr. Alex Tatem, Dr. Abud Bakri, Dr. Ashley Froese, Dr. Joy Kong, Dr. Sean O'Mara, Dr. Gabrielle Lyon, and Mark Hyman, MD.
 
@@ -138,6 +140,10 @@ app.get('/transcript.js', function(req, res) {
 
 app.get('/educational-disclaimer.js', function(req, res) {
   sendLibScript(res, 'educational-disclaimer.js');
+});
+
+app.get('/resume-history.js', function(req, res) {
+  sendLibScript(res, 'resume-history.js');
 });
 
 app.get('/stack-chips.js', function(req, res) {
@@ -618,13 +624,15 @@ app.post('/chat', async (req, res) => {
       return res.status(502).json({ error: { message: 'The agent could not answer just now. Please try again.' } });
     }
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
-
-    res.write('data: ' + JSON.stringify({ type: 'known_facts', facts: memory.knownFacts }) + '\n\n');
-    pipeFilteredChatStream(response.body, res, productCatalogs, sourcingText, guidance.policy);
+    const job = chatJobs.createJob({
+      email: body.email,
+      messageId: body.assistantMessageId,
+      knownFacts: memory.knownFacts
+    });
+    const session = createFilteredSession(response.body, productCatalogs, sourcingText, guidance.policy);
+    chatJobs.followSession(job, session);
+    // Closing the socket only detaches this response. Generation runs to completion.
+    chatJobs.attach(job, req, res, { replay: true });
 
   } catch (err) {
     console.error('Chat error:', err);
@@ -647,6 +655,21 @@ function firestoreDocumentsUrl() {
 
 function safeFirestoreError(err) {
   return String(err && err.message ? err.message : err).replace(/key=[^&\s]+/gi, 'key=redacted');
+}
+
+async function persistChatJobSnapshot(record) {
+  const document = snapshotBody(record);
+  if (!document || !record.email) return;
+  const url = firestoreDocumentsUrl() + '/users/' + encodeURIComponent(record.email) + '/snapshots?key=' + encodeURIComponent(FIREBASE_WEB_API_KEY);
+  try {
+    await firestoreRequest(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(document)
+    });
+  } catch (err) {
+    console.error('Job snapshot skipped:', safeFirestoreError(err));
+  }
 }
 
 async function firestoreRequest(url, options) {
@@ -812,6 +835,9 @@ app.post('/api/waitlist', function(req, res) {
   }
   res.json({ ok: true });
 });
+
+chatJobs = createJobRegistry({ persist: persistChatJobSnapshot });
+chatJobs.register(app);
 
 app.get('/api/catalogs', function(req, res) {
   res.json(catalogSummary(productCatalogs));
