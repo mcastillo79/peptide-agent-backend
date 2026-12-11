@@ -16,6 +16,7 @@ const {
   userAskedForProtocol,
   userChangedProtocol
 } = require('../lib/reply-policy');
+const { EDUCATIONAL_REMINDER } = require('../lib/educational-disclaimer');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -90,11 +91,11 @@ assert.ok(applyReplyPolicy(physicianClose, ordinary.policy).indexOf('add a pepti
 const asked = guidanceFor('What\'s my current protocol?');
 assert.strictEqual(asked.policy.showProtocol, true);
 assert.ok(asked.turnNote.indexOf('PROTOCOL NOTE: SHOW') !== -1, asked.turnNote);
-assert.strictEqual(applyReplyPolicy(RECAP, asked.policy), RECAP);
+assert.strictEqual(applyReplyPolicy(RECAP, asked.policy), RECAP + '\n\n' + EDUCATIONAL_REMINDER);
 
 const changedFlag = guidanceFor('What does BPC-157 do?', { stackChanged: true });
 assert.strictEqual(changedFlag.policy.showProtocol, true);
-assert.strictEqual(applyReplyPolicy(RECAP, changedFlag.policy), RECAP);
+assert.strictEqual(applyReplyPolicy(RECAP, changedFlag.policy), RECAP + '\n\n' + EDUCATIONAL_REMINDER);
 
 const changedWords = guidanceFor('I stopped FerroGlow and I am now taking a plain iron supplement.');
 assert.strictEqual(changedWords.policy.showProtocol, true);

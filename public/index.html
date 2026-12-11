@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Scout | Peptide & Longevity Guidance</title>
 <meta property="og:title" content="Scout | Peptide & Longevity Guidance">
-<meta property="og:description" content="Ask our AI peptide agent anything - protocols, dosing, stacking, and bloodwork analysis. Backed by leading physicians. Free to use, no login required.">
+<meta name="description" content="Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.">
+<meta property="og:description" content="Not medical advice. Hypothetical and educational only. Ask about peptides and bloodwork. Free to use, no login required.">
 <meta property="og:url" content="https://peptide-agent-backend.onrender.com">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <link rel="icon" type="image/png" href="/favicon-32.png?v=2">
@@ -271,11 +272,18 @@ body { padding: 0; }
 #sbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--header-bg); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.25rem; color: #fff; }
 body.dark #sbtn { background: var(--accent); }
 #sbtn:disabled { opacity: 0.4; cursor: not-allowed; }
-#ftr { text-align: center; font-size: 0.6875rem; color: var(--text-soft); padding: 8px 16px 10px; background: var(--card-bg); flex-shrink: 0; }
+#ftr { text-align: center; font-size: 0.75rem; line-height: 1.45; font-weight: 600; color: var(--text-main); padding: 8px 16px 10px; background: var(--card-bg); flex-shrink: 0; }
+.edu-disclaimer { margin: 0; padding: 8px 12px; font-size: 0.75rem; font-weight: 650; line-height: 1.45; color: var(--text-main); background: var(--info-bg); border: 1px solid var(--border-col); border-radius: 10px; overflow-wrap: anywhere; }
+#chat-disclaimer { margin: 8px 12px 0; flex-shrink: 0; }
+.panel-scroll > .edu-disclaimer { margin: 0 0 12px; }
+.routine-disclaimer { margin: 0 12px 8px; }
+#intake-box p.edu-disclaimer { margin: 0 0 12px; font-size: 0.75rem; font-weight: 650; line-height: 1.45; color: var(--text-main); }
+.ack-row { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 12px; font-size: 0.8125rem; line-height: 1.45; font-weight: 600; color: var(--text-main); text-transform: none; letter-spacing: 0; cursor: pointer; }
+.ack-row input { width: 1.125rem; height: 1.125rem; margin: 0.15rem 0 0; flex: 0 0 auto; accent-color: var(--accent); }
 html.skip-intake #intake-overlay { display: none; }
 #wrap, #wrap > *, .panel, .panel > * { min-width: 0; }
 #hdr-copy { min-width: 0; flex: 1; overflow: hidden; }
-#ttl, #sub, .stack-name, .panel-scroll h2, .source-card h2, #ftr { overflow-wrap: anywhere; }
+#ttl, #sub, .stack-name, .panel-scroll h2, .source-card h2, #ftr, .edu-disclaimer, .ack-row { overflow-wrap: anywhere; }
 #logo { font-size: 1.125rem; font-weight: 700; }
 #sub { line-height: 1.35; }
 #intake-overlay { overflow: hidden; }
@@ -577,6 +585,7 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <div class="quiz-track" id="quiz-track" aria-hidden="true"><div id="quiz-bar"></div></div>
 <div id="quiz-error" role="alert"></div>
 <div id="intake-quiz">
+<p class="edu-disclaimer intake-disclaimer" id="intake-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <div class="quiz-step on" id="quiz-step-1">
 <button type="button" id="intake-signin" onclick="showRestorePanel(false)">Already have an account? Sign in with your email</button>
 <h2>Primary goal</h2>
@@ -638,6 +647,10 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <label>Email</label>
 <input type="email" id="intake-email" placeholder="you@email.com" autocomplete="email">
 </div>
+<label class="ack-row" for="intake-ack">
+<input type="checkbox" id="intake-ack" aria-describedby="intake-disclaimer">
+<span>I understand and agree. I will not treat Scout as medical advice.</span>
+</label>
 <button type="button" id="intake-submit" onclick="saveIntake()">Save and start</button>
 <div id="intake-skip" onclick="skipIntake()">Skip for now</div>
 <button type="button" class="quiz-back quiz-back-block" onclick="quizBack(2)">Back</button>
@@ -696,6 +709,7 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <span id="memory-greeting"></span>
 <span id="reset-memory" onclick="resetMemory()" style="cursor: pointer;">Reset profile</span>
 </div>
+<p class="edu-disclaimer" id="chat-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 
 <div id="thread">
 <div id="msgs">
@@ -763,6 +777,7 @@ To personalize my guidance, tell me:<br>
 <div class="panel-scroll">
 <h2>My Stack</h2>
 <p class="panel-lead">Peptides and supplements you are considering or using. Taking and considering items are included when you chat. Stopped items stay here and are left out.</p>
+<p class="edu-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <div class="stack-form">
 <div class="intake-field">
 <label for="stack-name">Name</label>
@@ -848,6 +863,7 @@ To personalize my guidance, tell me:<br>
 <div class="panel-scroll">
 <h2>Labs</h2>
 <p class="panel-lead">Bloodwork saved from your uploads. Overview, compare two dates, or see the year.</p>
+<p class="edu-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <div class="labs-actions">
 <button type="button" class="labs-btn primary" onclick="openLabPicker()">Upload new labs</button>
 <button type="button" class="labs-btn" onclick="printDoctorReport()">Print / Save Doctor PDF</button>
@@ -870,6 +886,7 @@ To personalize my guidance, tell me:<br>
 <div class="panel-scroll">
 <h2>Sources</h2>
 <p class="panel-lead">Two ways to keep exploring. Partner pages open in a new tab. Scout does not sell products.</p>
+<p class="edu-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <article class="source-card pharmacy">
 <h2>Option 1: Licensed Compounding Pharmacy Partner</h2>
 <p>Pharmaceutical-grade, physician-guided peptides.</p>
@@ -892,7 +909,7 @@ To personalize my guidance, tell me:<br>
 </div>
 </section>
 
-<div id="ftr">Independent educational AI tool - No products sold - Always consult a physician</div>
+<div id="ftr">Not medical advice. Independent educational AI tool. Hypothetical and educational only. No products sold. Always consult a physician.</div>
 </div>
 <div id="print-report"></div>
 <div id="lab-print"></div>
@@ -908,6 +925,7 @@ To personalize my guidance, tell me:<br>
 </div>
 <button type="button" id="routine-sheet-close" aria-label="Close">×</button>
 </div>
+<p class="edu-disclaimer routine-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <div id="routine-sheet-body"></div>
 <p id="routine-sheet-error" class="suggest-error" role="alert"></p>
 <div class="routine-sheet-actions">
@@ -953,6 +971,7 @@ To personalize my guidance, tell me:<br>
 <script src="/routine-stack.js"></script>
 <script src="/known-facts.js"></script>
 <script src="/transcript.js"></script>
+<script src="/educational-disclaimer.js"></script>
 <script>
 var firebaseConfig = {
 apiKey: "AIzaSyAHFCT6TJycKe_IGDKz00aa5gqxx1FqLL0",
@@ -1172,6 +1191,21 @@ if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches
 return false;
 }
 
+function visibleDisclaimer() {
+if (window.EducationalDisclaimer && EducationalDisclaimer.CHAT_DISCLAIMER) return EducationalDisclaimer.CHAT_DISCLAIMER;
+return 'Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.';
+}
+
+function withExportDisclaimer(text) {
+if (window.EducationalDisclaimer && typeof EducationalDisclaimer.withExportDisclaimer === 'function') {
+return EducationalDisclaimer.withExportDisclaimer(text);
+}
+var value = String(text || '').replace(/\s+$/g, '');
+var line = visibleDisclaimer();
+if (!value || value.indexOf(line) !== -1) return value;
+return value + '\n\n' + line;
+}
+
 function copyPlainText(text) {
 var value = String(text || '');
 function finish(ok) { if (ok) showCopiedToast(); }
@@ -1199,7 +1233,9 @@ copyBtn.title = 'Copy';
 copyBtn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="9" y="9" width="11" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>';
 copyBtn.addEventListener('click', function(e) {
 e.stopPropagation();
-copyPlainText(messagePlainText(msgDiv));
+var text = messagePlainText(msgDiv);
+if (msgDiv.classList.contains('bot')) text = withExportDisclaimer(text);
+copyPlainText(text);
 });
 msgDiv.appendChild(copyBtn);
 }
@@ -1215,6 +1251,7 @@ var flushingStreams = false;
 var textSizeAnchor = null;
 var pendingQuote = '';
 var selBarText = '';
+var selBarFromUser = false;
 var selGestureDown = false;
 var selBarTimer = null;
 var selBarHandledAt = 0;
@@ -1366,6 +1403,9 @@ bar.hidden = true;
 return;
 }
 selBarText = text;
+var liveSel = null;
+try { liveSel = window.getSelection(); } catch (err) { liveSel = null; }
+selBarFromUser = !!(liveSel && closestFrom(selectionHost(liveSel.anchorNode), '#msgs .msg.usr'));
 placeSelBar(bar);
 }
 
@@ -1377,6 +1417,7 @@ selBarTimer = setTimeout(updateSelBar, 180);
 function runSelAction(id) {
 if (id === 'sel-copy') {
 var value = String(selBarText || '').trim();
+if (value && !selBarFromUser) value = withExportDisclaimer(value);
 if (value) copyPlainText(value);
 return;
 }
@@ -1710,14 +1751,30 @@ function hideSaveModal() {
 document.getElementById('save-conv-overlay').style.display = 'none';
 }
 
+function ackDisclaimerOrExplain() {
+var box = document.getElementById('intake-ack');
+if (box && box.checked) {
+box.setAttribute('aria-invalid', 'false');
+return true;
+}
+var err = document.getElementById('quiz-error');
+if (err) err.textContent = 'Check the box to confirm Scout is not medical advice before starting.';
+if (box) {
+box.setAttribute('aria-invalid', 'true');
+box.focus();
+}
+return false;
+}
+
 function finishIntake(email) {
+if (!ackDisclaimerOrExplain()) return;
 var name = document.getElementById('intake-name').value.trim() || 'Friend';
 var age = document.getElementById('intake-age').value.trim() || 'Not specified';
 var state = document.getElementById('intake-state').value || 'Not specified';
 var goal = document.getElementById('intake-goal').value || 'General wellness and optimization';
 var conditions = document.getElementById('intake-conditions').value.trim() || 'None noted';
 var experience = document.getElementById('intake-experience').value || 'No prior peptide experience';
-var profile = { name: name, age: age, state: state, goal: goal, conditions: conditions, experience: experience };
+var profile = { name: name, age: age, state: state, goal: goal, conditions: conditions, experience: experience, disclaimerAcknowledged: true, disclaimerAcknowledgedAt: new Date().toISOString() };
 localStorage.setItem('peptideUserProfile', JSON.stringify(profile));
 if (email) localStorage.setItem('peptideUserEmail', email);
 document.getElementById('intake-overlay').style.display = 'none';
@@ -1734,6 +1791,7 @@ addMsg('bot', 'Thanks <strong>' + escapeHtml(name) + '</strong>! Your profile is
 }
 
 function saveIntake() {
+if (!ackDisclaimerOrExplain()) return;
 var email = document.getElementById('intake-email').value.trim();
 var err = document.getElementById('quiz-error');
 if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -1749,6 +1807,7 @@ finishIntake(email);
 }
 
 function skipIntake() {
+if (!ackDisclaimerOrExplain()) return;
 var err = document.getElementById('quiz-error');
 if (err) err.textContent = '';
 finishIntake('');
@@ -5180,6 +5239,7 @@ function row(label, value) {
 html.push('<tr><th>' + escapeHtml(label) + '</th><td>' + escapeHtml(value || 'Not provided') + '</td></tr>');
 }
 html.push('<h1>Scout physician visit summary</h1>');
+html.push('<p class="print-kicker">' + escapeHtml(visibleDisclaimer()) + '</p>');
 html.push('<p class="print-kicker">Educational summary for a conversation with your physician. Not a diagnosis or a prescription.</p>');
 html.push('<h2>Profile</h2><table>');
 row('Name', profile.name);
@@ -5224,7 +5284,7 @@ html.push('</ul>');
 html.push('<p>' + escapeHtml(String(lab.summary).slice(0, 700)) + '</p>');
 }
 });
-html.push('<p class="print-foot">Independent educational AI tool. No products sold. Always consult a physician. Generated ' + escapeHtml(new Date().toLocaleString()) + '.</p>');
+html.push('<p class="print-foot">' + escapeHtml(visibleDisclaimer()) + ' Independent educational AI tool. No products sold. Generated ' + escapeHtml(new Date().toLocaleString()) + '.</p>');
 document.getElementById('print-report').innerHTML = html.join('');
 armPrint('print-doctor');
 }
@@ -5234,6 +5294,7 @@ var profile = {};
 try { profile = JSON.parse(localStorage.getItem('peptideUserProfile') || '{}') || {}; } catch (e) { profile = {}; }
 var series = labSeries();
 var html = [];
+html.push('<p class="print-kicker">' + escapeHtml(visibleDisclaimer()) + '</p>');
 html.push('<p class="print-kicker">Scout lab summary</p>');
 html.push('<h1>' + escapeHtml(profile.name || 'Lab summary') + '</h1>');
 html.push('<p>For tracking only. Discuss your results with your healthcare provider.</p>');
@@ -5250,7 +5311,7 @@ if (item.range) html.push('<p>Reference range ' + escapeHtml(formatLabNumber(ite
 html.push('</div>');
 });
 html.push(comparePrintHtml());
-html.push('<p class="print-foot">For tracking only. Discuss your results with your healthcare provider.</p>');
+html.push('<p class="print-foot">' + escapeHtml(visibleDisclaimer()) + ' For tracking only. Discuss your results with your healthcare provider.</p>');
 document.getElementById('lab-print').innerHTML = html.join('');
 }
 
