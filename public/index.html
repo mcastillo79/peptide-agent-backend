@@ -293,7 +293,8 @@ html.skip-intake #intake-overlay { display: none; }
 #sub { line-height: 1.35; }
 #intake-overlay { overflow: hidden; }
 #intake-box { max-height: calc(100dvh - 24px); overflow: hidden; display: flex; flex-direction: column; }
-#intake-quiz { overflow-x: hidden; overflow-y: auto; min-height: 0; -webkit-overflow-scrolling: touch; }
+#intake-quiz { display: flex; flex-direction: column; flex: 1 1 auto; overflow: hidden; min-height: 0; }
+#intake-quiz > .edu-disclaimer { flex-shrink: 0; }
 #intake-restore-panel { overflow-y: auto; min-height: 0; }
 #tabs { display: flex; gap: 4px; padding: 0 10px 8px; background: var(--header-bg); flex-shrink: 0; }
 .tab { flex: 1; min-width: 0; appearance: none; border: none; background: transparent; color: #9fb4c8; border-radius: 8px; padding: 7px 2px; font-size: 0.75rem; font-weight: 650; font-family: inherit; line-height: 1.2; cursor: pointer; }
@@ -315,8 +316,13 @@ html.skip-intake #intake-overlay { display: none; }
 .quiz-track { height: 4px; background: var(--border-col); border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
 #quiz-bar { height: 100%; width: 33%; background: var(--accent); transition: width 0.2s ease; }
 #quiz-error { min-height: 16px; margin: 0 0 8px; color: #c53030; font-size: 0.75rem; }
+#quiz-error:empty { min-height: 0; margin-bottom: 0; }
 .quiz-step { display: none; }
-.quiz-step.on { display: block; animation: quiz-in 0.18s ease; }
+.quiz-step.on { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; animation: quiz-in 0.18s ease; }
+.quiz-step-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.quiz-step-foot { flex-shrink: 0; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-col); background: var(--card-bg); }
+.quiz-step-foot .quiz-next, .quiz-step-foot .quiz-nav, .quiz-step-foot .quiz-nav .quiz-next, .quiz-step-foot .quiz-nav .quiz-back, .quiz-step-foot #intake-submit { margin-top: 0; }
+.quiz-step-foot #intake-skip, .quiz-step-foot .quiz-back-block { margin-top: 8px; }
 @keyframes quiz-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .quiz-sub { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-soft); margin: 14px 0 8px; }
 .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -329,9 +335,17 @@ body.dark .quiz-next { background: var(--accent); color: #04140a; }
 .quiz-nav .quiz-next { flex: 1; width: auto; margin-top: 8px; }
 .quiz-back { margin-top: 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border-col); background: var(--input-bg); color: var(--text-main); font-family: inherit; font-weight: 600; cursor: pointer; }
 .quiz-back-block { width: 100%; }
-#intake-signin { display: block; width: 100%; margin: 0 0 16px; padding: 14px 16px; min-height: 48px; background: transparent; color: var(--accent); border: 2px solid var(--accent); border-radius: 10px; font-size: 0.9375rem; font-weight: 700; line-height: 1.35; text-align: center; cursor: pointer; font-family: inherit; }
-#intake-signin:hover, #intake-signin:focus-visible { background: rgba(26,107,60,0.08); }
-body.dark #intake-signin:hover, body.dark #intake-signin:focus-visible { background: rgba(63,185,80,0.14); }
+#intake-signin { display: block; width: 100%; margin: 0 0 12px; padding: 8px 12px; min-height: 40px; background: var(--input-bg); color: var(--text-soft); border: 1px solid var(--border-col); border-radius: 8px; font-size: 0.75rem; font-weight: 600; line-height: 1.35; text-align: center; cursor: pointer; font-family: inherit; }
+#intake-signin:hover, #intake-signin:focus-visible { background: var(--card-bg); color: var(--text-main); border-color: var(--text-soft); }
+body.dark #intake-signin:hover, body.dark #intake-signin:focus-visible { background: var(--input-bg); color: var(--text-main); }
+#intake-box p.intake-new { margin: 0 0 10px; font-size: 0.875rem; font-weight: 650; line-height: 1.4; color: var(--text-main); }
+#quiz-step-1 .quiz-step-body > p:not(.intake-new) { margin-bottom: 8px; }
+@media (max-height: 700px) {
+#intake-overlay { padding: 8px; }
+#intake-box { padding: 14px 16px; max-height: calc(100dvh - 16px); }
+#intake-box p.edu-disclaimer { margin-bottom: 8px; }
+.quiz-step-foot { margin-top: 8px; padding-top: 8px; }
+}
 #intake-restore { display: block; width: 100%; background: none; border: none; cursor: pointer; text-align: center; margin-top: 12px; padding: 8px 4px; font-size: 0.8125rem; color: var(--accent); text-decoration: underline; font-family: inherit; }
 #intake-restore-panel[hidden], #intake-quiz[hidden], #quiz-track[hidden], #hdr-menu-panel[hidden], #text-size-popover[hidden], #quote-chip[hidden], #sel-actions[hidden], #intake-restore[hidden], #attach-menu[hidden] { display: none !important; }
 .quiz-top, #quiz-track, #quiz-error, #intake-restore { flex-shrink: 0; }
@@ -592,7 +606,9 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <div id="intake-quiz">
 <p class="edu-disclaimer intake-disclaimer" id="intake-disclaimer" role="note">Not medical advice. All information is hypothetical and for educational purposes only. Always consult a licensed physician.</p>
 <div class="quiz-step on" id="quiz-step-1">
+<div class="quiz-step-body">
 <button type="button" id="intake-signin" onclick="showRestorePanel(false)">Already have an account? Sign in with your email</button>
+<p class="intake-new" id="intake-new">New here? Pick a goal below and tap Continue to get started.</p>
 <h2>Primary goal</h2>
 <p>Choose what you want Scout to focus on, and how familiar you already are with peptides.</p>
 <div class="pill-row" id="goal-pills">
@@ -614,9 +630,13 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 </div>
 <input type="hidden" id="intake-goal" value="">
 <input type="hidden" id="intake-experience" value="No prior peptide experience">
+</div>
+<div class="quiz-step-foot">
 <button type="button" class="quiz-next" onclick="quizNext(2)">Continue</button>
 </div>
+</div>
 <div class="quiz-step" id="quiz-step-2">
+<div class="quiz-step-body">
 <h2>About you</h2>
 <p>This stays on your device until you choose to save an email.</p>
 <div class="intake-field">
@@ -640,12 +660,16 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <label>Optional conditions</label>
 <textarea id="intake-conditions" placeholder="e.g. Type 2 diabetes, on metformin. Or leave blank if none."></textarea>
 </div>
+</div>
+<div class="quiz-step-foot">
 <div class="quiz-nav">
 <button type="button" class="quiz-back" onclick="quizBack(1)">Back</button>
 <button type="button" class="quiz-next" onclick="quizNext(3)">Continue</button>
 </div>
 </div>
+</div>
 <div class="quiz-step" id="quiz-step-3">
+<div class="quiz-step-body">
 <h2>Save across devices</h2>
 <p>Add your email to keep your profile, stack, and lab timeline in sync.</p>
 <div class="intake-field">
@@ -656,9 +680,12 @@ document.documentElement.style.fontSize = savedTextSize + '%';
 <input type="checkbox" id="intake-ack" aria-describedby="intake-disclaimer">
 <span>I understand and agree. I will not treat Scout as medical advice.</span>
 </label>
+</div>
+<div class="quiz-step-foot">
 <button type="button" id="intake-submit" onclick="saveIntake()">Save and start</button>
 <div id="intake-skip" onclick="skipIntake()">Skip for now</div>
 <button type="button" class="quiz-back quiz-back-block" onclick="quizBack(2)">Back</button>
+</div>
 </div>
 </div>
 <button type="button" id="intake-restore" onclick="showRestorePanel(false)">Already have an account? Restore by email</button>
@@ -2177,7 +2204,7 @@ fetchUserDoc(db, email).then(function(doc) {
 if (requestId !== restoreRequest) return;
 if (!doc || !doc.exists) {
 setRestoreBusy(false);
-setRestoreError('No saved account found for that email. Double check you typed it exactly as before.');
+setRestoreError('No saved account found for that email. New to Scout? Tap Back, pick a goal and tap Continue.');
 return;
 }
 try {
