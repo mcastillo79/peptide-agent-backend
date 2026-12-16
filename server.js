@@ -9,6 +9,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, catalogChipItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
 const { createFilteredSession } = require('./lib/chat-stream');
+const { outputTokenBudget, streamAnswer } = require('./lib/chat-rounds');
 const { createJobRegistry, snapshotBody } = require('./lib/chat-jobs');
 const { buildChatGuidance } = require('./lib/reply-policy');
 const { looksLikeSupplementLabel, isLabUnit, filterLabMarkers } = require('./lib/lab-markers');
@@ -552,6 +553,7 @@ function friendlyAnthropicMessage(status, bodyText) {
 }
 
 app.post('/chat', async (req, res) => {
+  let session = null;
   try {
     const body = req.body || {};
     const { model, max_tokens } = body;
@@ -592,21 +594,28 @@ app.post('/chat', async (req, res) => {
     if (memory.reminder) systemWithContext += '\n\n' + memory.reminder;
     console.log('[chat] activeStack=' + (stackBlock ? 'yes' : 'no') + ' showProtocol=' + (guidance.policy.showProtocol ? 'yes' : 'no') + ' objection=' + (guidance.policy.objection ? 'yes' : 'no'));
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': process.env.ANTHROPIC_API_KEY,
-        'anthropic-version': '2023-06-01'
-      },
-      body: JSON.stringify({
-        model: model || 'claude-haiku-4-5-20251001',
-        max_tokens: max_tokens || 1000,
-        stream: true,
-        system: systemWithContext,
-        messages: prepared
-      })
-    });
+    const tokenBudget = outputTokenBudget(max_tokens);
+    const chatModel = model || 'claude-haiku-4-5-20251001';
+
+    async function openAnthropic(messages) {
+      return fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': process.env.ANTHROPIC_API_KEY,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model: chatModel,
+          max_tokens: tokenBudget,
+          stream: true,
+          system: systemWithContext,
+          messages: messages
+        })
+      });
+    }
+
+    const response = await openAnthropic(prepared);
 
     if (!response.ok) {
       let errText = '';
@@ -629,13 +638,31 @@ app.post('/chat', async (req, res) => {
       messageId: body.assistantMessageId,
       knownFacts: memory.knownFacts
     });
-    const session = createFilteredSession(response.body, productCatalogs, sourcingText, guidance.policy);
+    session = createFilteredSession(null, productCatalogs, sourcingText, guidance.policy);
     chatJobs.followSession(job, session);
     // Closing the socket only detaches this response. Generation runs to completion.
     chatJobs.attach(job, req, res, { replay: true });
+    await streamAnswer(session, async function(convo, round) {
+      if (round === 0) return response.body;
+      const next = await openAnthropic(convo);
+      if (!next.ok || !next.body) {
+        let errText = '';
+        try {
+          errText = await next.text();
+        } catch (readErr) {
+          errText = '';
+        }
+        console.error('Anthropic continuation error:', next.status, errText);
+        return null;
+      }
+      return next.body;
+    }, prepared);
 
   } catch (err) {
     console.error('Chat error:', err);
+    if (session && session.getStatus() !== 'complete' && session.getStatus() !== 'error') {
+      try { session.fail('The agent could not answer just now. Please try again.'); } catch (failErr) {}
+    }
     if (!res.headersSent) {
       res.status(500).json({ error: { message: 'The agent could not answer just now. Please try again.' } });
     } else {

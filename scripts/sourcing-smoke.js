@@ -174,6 +174,10 @@ function streamedText(output) {
     if (line.indexOf('data:') !== 0) return;
     try {
       const parsed = JSON.parse(line.replace(/^data:\s?/, ''));
+      if (parsed.type === 'replace' && typeof parsed.text === 'string') {
+        text = parsed.text;
+        return;
+      }
       if (parsed.delta && typeof parsed.delta.text === 'string') text += parsed.delta.text;
     } catch (err) {}
   });
