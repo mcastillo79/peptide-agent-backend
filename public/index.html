@@ -266,6 +266,7 @@ body { padding: 0; }
 #wrap { border-radius: 0; height: 100vh; height: 100dvh; }
 #cinput { font-size: max(16px, 1rem); }
 #jump-bottom { width: 44px; height: 44px; }
+#inp-area { padding-top: 30px; }
 }
 @media (max-width: 520px) {
 #cinput { min-height: 72px; }
@@ -760,15 +761,15 @@ To personalize my guidance, tell me:<br>
 <div id="typer"><span></span><span></span><span></span></div>
 
 <div id="qps-slot"><div id="qps">
-<button class="qb" onclick="sendMsg('Please provide a concise, brief version of your previous response in a few sentences, keeping only the most important points.')">Concise version</button>
-<button class="qb" onclick="sendMsg('What peptides are best for fat loss?')">Fat loss</button>
-<button class="qb" onclick="sendMsg('Tell me about the Wolverine Stack')">Wolverine Stack</button>
-<button class="qb" onclick="sendMsg('Best peptides for longevity and anti-aging?')">Longevity</button>
-<button class="qb" onclick="sendMsg('Where can I source peptides safely and legally?')">Where to source</button>
-<button class="qb" onclick="sendMsg('What bloodwork should I monitor on peptides?')">Bloodwork</button>
-<button class="qb" onclick="sendMsg('Best beginner peptide stack?')">Beginner stack</button>
-<button class="qb" onclick="sendMsg('Tell me everything about BPC-157')">BPC-157</button>
-<button class="qb" onclick="sendMsg('What does Jay Campbell recommend for muscle building?')">Jay Campbell</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Please provide a concise, brief version of your previous response in a few sentences, keeping only the most important points.')">Concise version</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('What peptides are best for fat loss?')">Fat loss</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Tell me about the Wolverine Stack')">Wolverine Stack</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Best peptides for longevity and anti-aging?')">Longevity</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Where can I source peptides safely and legally?')">Where to source</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('What bloodwork should I monitor on peptides?')">Bloodwork</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Best beginner peptide stack?')">Beginner stack</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('Tell me everything about BPC-157')">BPC-157</button>
+<button type="button" class="qb" onclick="stageQuickPrompt('What does Jay Campbell recommend for muscle building?')">Jay Campbell</button>
 </div></div>
 
 <div id="upload-status"></div>
@@ -2979,6 +2980,23 @@ chip.hidden = false;
 function clearPendingQuote() {
 pendingQuote = '';
 renderQuoteChip();
+}
+
+function stageQuickPrompt(text) {
+var prompt = String(text || '').trim();
+if (!prompt) return;
+var el = document.getElementById('cinput');
+if (!el) return;
+el.value = prompt;
+ag(el);
+placeScheduleButton();
+try {
+el.focus({ preventScroll: true });
+} catch (e) {
+try { el.focus(); } catch (e2) {}
+}
+var end = el.value.length;
+try { el.setSelectionRange(end, end); } catch (e) {}
 }
 
 function sendMsgFromInput() {
