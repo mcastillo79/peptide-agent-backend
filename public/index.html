@@ -281,6 +281,7 @@ body.dark #sbtn { background: var(--accent); }
 #ftr { text-align: center; font-size: 0.75rem; line-height: 1.45; font-weight: 600; color: var(--text-main); padding: 8px 16px 10px; background: var(--card-bg); flex-shrink: 0; }
 .edu-disclaimer { margin: 0; padding: 8px 12px; font-size: 0.75rem; font-weight: 650; line-height: 1.45; color: var(--text-main); background: var(--info-bg); border: 1px solid var(--border-col); border-radius: 10px; overflow-wrap: anywhere; }
 #chat-disclaimer { margin: 8px 12px 0; flex-shrink: 0; }
+#msgs > #chat-disclaimer { align-self: stretch; max-width: none; margin: 0 0 4px; flex-shrink: 0; }
 .panel-scroll > .edu-disclaimer { margin: 0 0 12px; }
 .routine-disclaimer { margin: 0 12px 8px; }
 #intake-box p.edu-disclaimer { margin: 0 0 12px; font-size: 0.75rem; font-weight: 650; line-height: 1.45; color: var(--text-main); }
@@ -551,11 +552,16 @@ input, textarea, select, .msg, .msg strong, .msg a {
 -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important;
 }
 @media (max-width: 720px) {
-#hdr { padding: 10px 12px; gap: 8px; }
+#hdr { padding: 8px 12px; gap: 8px; }
 #logo { width: 34px; height: 34px; }
+#sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #text-size-btn, #hdr-menu-btn, #theme-toggle { width: 40px; height: 40px; }
-#tabs { padding: 0 8px 8px; }
-#ftr { padding: 6px 10px 8px; }
+#tabs { padding: 0 8px 6px; }
+.tab { padding: 6px 2px; }
+#memory-banner { padding: 6px 12px; }
+#msgs { padding: 12px; gap: 10px; }
+#msgs > #chat-disclaimer { padding: 6px 10px; font-size: 0.6875rem; line-height: 1.35; }
+#ftr { padding: 5px 10px 6px; font-size: 0.6875rem; line-height: 1.35; }
 input, textarea, select { font-size: max(16px, 1rem); }
 }
 @media (max-width: 420px) {
@@ -2279,6 +2285,37 @@ resolve(rows);
 });
 }
 
+function isMobileChatLayout() {
+try {
+return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
+} catch (e) {
+return window.innerWidth <= 720;
+}
+}
+
+function placeChatDisclaimer(note) {
+note = note || document.getElementById('chat-disclaimer');
+var panel = document.getElementById('panel-chat');
+var thread = document.getElementById('thread');
+var msgs = document.getElementById('msgs');
+if (!note || !panel || !thread || !msgs) return;
+if (isMobileChatLayout()) {
+if (note.parentNode !== msgs || msgs.firstElementChild !== note) msgs.insertBefore(note, msgs.firstChild);
+return;
+}
+if (note.parentNode !== panel || note.nextElementSibling !== thread) panel.insertBefore(note, thread);
+}
+
+function resetMsgsBox() {
+var box = document.getElementById('msgs');
+if (!box) return null;
+var note = document.getElementById('chat-disclaimer');
+if (note && note.parentNode === box) box.removeChild(note);
+box.innerHTML = '';
+placeChatDisclaimer(note);
+return box;
+}
+
 function paintHistory(profile, bloodworkNote) {
 var box = document.getElementById('msgs');
 if (!box) return;
@@ -2288,7 +2325,7 @@ return;
 }
 var name = profile && profile.name ? profile.name : 'there';
 var goal = profile && profile.goal ? profile.goal : 'your goals';
-box.innerHTML = '';
+resetMsgsBox();
 addMsg('bot', 'Welcome back, <strong>' + escapeHtml(name) + '</strong>! Focused on <strong>' + escapeHtml(goal) + '</strong>.' + (bloodworkNote || '') + ' How can I help you today?', false);
 var lastOffer = null;
 var previousUser = '';
@@ -3711,6 +3748,7 @@ panels[j].classList.toggle('active', panels[j].id === 'panel-' + name);
 }
 if (name === 'stack') renderKnownFacts();
 if (name === 'chat') {
+placeChatDisclaimer();
 requestAnimationFrame(function() {
 var next = document.getElementById('msgs');
 if (!next) return;
@@ -6059,6 +6097,7 @@ done();
 
 document.addEventListener('DOMContentLoaded', function() {
 initTheme();
+placeChatDisclaimer();
 document.getElementById('cinput').addEventListener('keydown', function(e) {
 if (e.key === 'Enter' && !e.shiftKey) {
 e.preventDefault();
@@ -6072,6 +6111,7 @@ if (shouldAutoScroll) scrollToBottom();
 });
 document.getElementById('msgs').addEventListener('scroll', onMsgsScroll, { passive: true });
 window.addEventListener('resize', function() {
+placeChatDisclaimer();
 if (shouldAutoScroll) scrollToBottom();
 });
 if (window.visualViewport) {
@@ -6359,7 +6399,10 @@ if (window.ResizeObserver) {
 var composer = document.getElementById('inp-area');
 if (composer) new ResizeObserver(placeScheduleButton).observe(composer);
 }
-window.addEventListener('resize', placeScheduleButton);
+window.addEventListener('resize', function() {
+placeScheduleButton();
+placeChatDisclaimer();
+});
 document.addEventListener('click', function() {
 closeHeaderMenu();
 closeTextSizePopover();
