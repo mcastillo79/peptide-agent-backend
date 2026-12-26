@@ -186,6 +186,8 @@ body.dark #routine-sheet-backdrop { background: rgba(0, 0, 0, 0.55); }
 #schedule-foot { flex-shrink: 0; margin: 0; padding: 8px 16px 10px; border-top: 1px solid var(--border-col); font-size: 0.75rem; line-height: 1.4; color: var(--text-soft); }
 #panel-chat.schedule-btn-on #quote-chip,
 html.schedule-btn-on #quote-chip { padding-right: 7.75rem; }
+#panel-chat.schedule-btn-on #edit-chip,
+html.schedule-btn-on #edit-chip { padding-right: 7.75rem; }
 #panel-chat.schedule-btn-on #upload-status,
 html.schedule-btn-on #upload-status { margin-right: 7.75rem; }
 html.schedule-btn-off #schedule-btn { display: none !important; }
@@ -204,9 +206,12 @@ body.dark .usr { background: #1f6feb; }
 .err-retry { display: inline-block; margin-top: 8px; border: 1px solid currentColor; background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 0.8125rem; cursor: pointer; }
 .msg a { color: var(--accent); text-decoration: underline; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .msg.bot, .msg.usr { position: relative; padding-right: 44px; }
-.msg-copy { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--border-col); background: var(--card-bg); color: var(--text-soft); padding: 0; margin: 0; cursor: pointer; font-family: inherit; opacity: 1; visibility: visible; z-index: 1; }
-.msg-copy:hover, .msg-copy:focus-visible { color: var(--accent); border-color: var(--accent); }
-.usr .msg-copy { background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.45); }
+.msg.usr.has-edit { padding-right: 80px; }
+.msg-copy, .msg-edit { position: absolute; top: 6px; right: 6px; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; border: 1px solid var(--border-col); background: var(--card-bg); color: var(--text-soft); padding: 0; margin: 0; cursor: pointer; font-family: inherit; opacity: 1; visibility: visible; z-index: 1; }
+.msg-edit { right: 44px; }
+.msg-copy:hover, .msg-copy:focus-visible, .msg-edit:hover, .msg-edit:focus-visible { color: var(--accent); border-color: var(--accent); }
+.usr .msg-copy, .usr .msg-edit { background: rgba(255,255,255,0.18); color: #fff; border-color: rgba(255,255,255,0.45); }
+.usr .msg-edit:hover, .usr .msg-edit:focus-visible { color: #fff; border-color: #fff; }
 .msg-quote { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid rgba(255,255,255,0.55); background: rgba(255,255,255,0.14); border-radius: 6px; color: rgba(255,255,255,0.86); font-size: 0.8125rem; line-height: 1.45; }
 .msg-quote-body { white-space: normal; }
 body.dark #copy-toast { background: #e6edf3; color: #0d1117; }
@@ -278,6 +283,13 @@ body { padding: 0; }
 #sbtn { width: 44px; height: 44px; border-radius: 50%; background: var(--header-bg); border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.25rem; color: #fff; }
 body.dark #sbtn { background: var(--accent); }
 #sbtn:disabled { opacity: 0.4; cursor: not-allowed; }
+#sbtn.stop { width: auto; min-width: 64px; padding: 0 12px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.01em; }
+#edit-chip { display: flex; gap: 8px; align-items: center; margin: 8px 16px 0; padding: 8px 8px 8px 10px; background: var(--input-bg); color: var(--text-main); border: 1px solid var(--border-col); border-left: 3px solid var(--accent); border-radius: 10px; flex-shrink: 0; }
+#edit-chip[hidden] { display: none; }
+#edit-chip-text { flex: 1; min-width: 0; color: var(--text-soft); font-size: 0.8125rem; line-height: 1.4; font-weight: 650; }
+#edit-chip-cancel { min-height: 36px; border: none; background: transparent; color: var(--text-soft); font-size: 0.8125rem; font-weight: 700; cursor: pointer; font-family: inherit; padding: 6px 10px; border-radius: 8px; }
+#edit-chip-cancel:hover, #edit-chip-cancel:focus-visible { color: var(--text-main); background: var(--border-col); }
+.msg.stopped-note { align-self: flex-start; background: var(--bot-bg); border: 1px dashed var(--border-col); color: var(--text-soft); border-radius: 4px 16px 16px 16px; font-size: 0.8125rem; }
 #ftr { text-align: center; font-size: 0.75rem; line-height: 1.45; font-weight: 600; color: var(--text-main); padding: 8px 16px 10px; background: var(--card-bg); flex-shrink: 0; }
 .edu-disclaimer { margin: 0; padding: 8px 12px; font-size: 0.75rem; font-weight: 650; line-height: 1.45; color: var(--text-main); background: var(--info-bg); border: 1px solid var(--border-col); border-radius: 10px; overflow-wrap: anywhere; }
 #chat-disclaimer { margin: 8px 12px 0; flex-shrink: 0; }
@@ -545,7 +557,7 @@ body.dark .compare-filters button[aria-pressed="true"] { background: var(--accen
 html, body, #msgs, #thread, #wrap, .panel, .panel-scroll, .msg, .msg strong, .msg a, .msg br, .lab-row-text, .compare-table, .year-grid, .lab-excluded, .lab-group-meta {
 -webkit-user-select: text !important; user-select: text !important; -webkit-touch-callout: default !important;
 }
-button, button *, [role="tab"], [role="menuitem"], .pill, .qb, .mini-btn, .labs-btn, .state-btn, .source-go, .copy-code, .pro-join, .pro-banner-link, .msg-copy, .stack-suggest button, .stack-suggest input, .status-btn, #sbtn, #upload-btn, #theme-toggle, #text-size-btn, #quiz-text-size-btn, #hdr-menu-btn, #jump-bottom, #schedule-btn, #schedule-close, #schedule-show-toggle, #intake-skip, #intake-signin, #intake-restore, #restore-cancel, #hdr-account {
+button, button *, [role="tab"], [role="menuitem"], .pill, .qb, .mini-btn, .labs-btn, .state-btn, .source-go, .copy-code, .pro-join, .pro-banner-link, .msg-copy, .msg-edit, .stack-suggest button, .stack-suggest input, .status-btn, #sbtn, #upload-btn, #theme-toggle, #text-size-btn, #quiz-text-size-btn, #hdr-menu-btn, #jump-bottom, #schedule-btn, #schedule-close, #schedule-show-toggle, #intake-skip, #intake-signin, #intake-restore, #restore-cancel, #hdr-account, #edit-chip-cancel {
 -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important;
 }
 input, textarea, select, .msg, .msg strong, .msg a {
@@ -784,6 +796,10 @@ To personalize my guidance, tell me:<br>
 <div id="quote-chip-text"></div>
 <button type="button" id="quote-chip-remove" aria-label="Remove quote" title="Remove quote">×</button>
 </div>
+<div id="edit-chip" hidden>
+<div id="edit-chip-text">Editing last message</div>
+<button type="button" id="edit-chip-cancel" aria-label="Cancel edit">Cancel</button>
+</div>
 
 <div id="inp-area">
 <div id="attach-wrap">
@@ -794,7 +810,7 @@ To personalize my guidance, tell me:<br>
 </div>
 </div>
 <textarea id="cinput" placeholder="Ask about peptides or attach labs..." rows="1"></textarea>
-<button id="sbtn" onclick="sendMsgFromInput()">↑</button>
+<button type="button" id="sbtn" onclick="onComposerButton()" aria-label="Send">↑</button>
 </div>
 <button type="button" id="schedule-btn" aria-expanded="false" aria-controls="schedule-panel">Schedule</button>
 <div id="schedule-layer" hidden>
@@ -1041,7 +1057,14 @@ var SUGGEST_DISMISS_KEY = 'peptideSuggestDismissed';
 var hist = [];
 var busy = false;
 var liveAnswer = null;
+var stopRequested = false;
+var chatAbortController = null;
+var currentChatRequestId = '';
+var editingLast = false;
+var composerBeforeEdit = '';
+var chatRetracts = [];
 var CHAT_STORAGE_KEY = 'peptideChatHistory';
+var RETRACT_STORAGE_KEY = 'peptideChatRetracts';
 var SCHEDULE_OPEN_KEY = 'peptideScheduleOpen';
 var SCHEDULE_SHOW_KEY = 'peptideScheduleShow';
 var historyReady = false;
@@ -1060,6 +1083,7 @@ try {
 var saved = localStorage.getItem(CHAT_STORAGE_KEY);
 if (saved) {
 hist = JSON.parse(saved);
+if (typeof applyHistoryRetracts === 'function') hist = applyHistoryRetracts(hist);
 return true;
 }
 } catch(e) {}
@@ -1070,8 +1094,7 @@ function saveConversationAuto() {
 var userEmail = localStorage.getItem('peptideUserEmail');
 if (userEmail) {
 if (knownCloudMsgCount > 0 && hist.length < knownCloudMsgCount) {
-console.log('Auto-save skipped: history shorter than known cloud history');
-return;
+knownCloudMsgCount = hist.length;
 }
 if (!window.firebase || !firebase.apps || !firebase.apps.length) return;
 var db = firebase.firestore();
@@ -1204,7 +1227,7 @@ el.style.height = Math.min(el.scrollHeight, 120) + 'px';
 
 function messagePlainText(msgDiv) {
 var clone = msgDiv.cloneNode(true);
-var extras = clone.querySelectorAll('.msg-copy, .add-stack-chip');
+var extras = clone.querySelectorAll('.msg-copy, .msg-edit, .add-stack-chip');
 for (var i = 0; i < extras.length; i++) extras[i].parentNode.removeChild(extras[i]);
 return (clone.innerText || clone.textContent || '').replace(/\u00a0/g, ' ').trim();
 }
@@ -1542,6 +1565,7 @@ d.innerHTML = html;
 if (cls === 'bot' || cls === 'usr') {
 addCopyButton(d);
 }
+if (cls === 'usr' || cls === 'bot') refreshEditButtons();
 scrollLock = true;
 box.appendChild(d);
 if (scroll === false) {
@@ -2285,6 +2309,89 @@ resolve(rows);
 });
 }
 
+function loadLocalRetracts() {
+try {
+var raw = JSON.parse(localStorage.getItem(RETRACT_STORAGE_KEY) || '[]');
+chatRetracts = Array.isArray(raw) ? raw : [];
+} catch (e) {
+chatRetracts = [];
+}
+return chatRetracts;
+}
+
+function saveLocalRetracts() {
+try { localStorage.setItem(RETRACT_STORAGE_KEY, JSON.stringify(chatRetracts.slice(-80))); } catch (e) {}
+}
+
+function mergeRetractLists(a, b) {
+var out = [];
+var seen = {};
+(Array.isArray(a) ? a : []).concat(Array.isArray(b) ? b : []).forEach(function(row) {
+if (!row) return;
+var ids = Array.isArray(row.messageIds) ? row.messageIds.slice() : [];
+var key = ids.slice().sort().join('|') + ':' + String(row.seq || '');
+if (seen[key]) return;
+seen[key] = true;
+out.push({ messageIds: ids, seq: row.seq || 0 });
+});
+return out;
+}
+
+function loadRetracts(email) {
+loadLocalRetracts();
+return new Promise(function(resolve) {
+if (!email || !window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) {
+resolve(chatRetracts);
+return;
+}
+firebase.firestore().collection('users').doc(email).collection('snapshots').where('reason', '==', 'retract').get().then(function(snap) {
+var rows = [];
+snap.forEach(function(doc) {
+var data = doc.data() || {};
+var ids = Array.isArray(data.messageIds) ? data.messageIds : [];
+if (!ids.length) return;
+rows.push({ messageIds: ids, seq: data.seq || 0 });
+});
+chatRetracts = mergeRetractLists(chatRetracts, rows);
+saveLocalRetracts();
+resolve(chatRetracts);
+}).catch(function() { resolve(chatRetracts); });
+});
+}
+
+function applyHistoryRetracts(messages) {
+if (window.Transcript && typeof Transcript.applyRetracts === 'function') {
+return Transcript.applyRetracts(messages, chatRetracts);
+}
+var drop = {};
+chatRetracts.forEach(function(row) {
+(row && Array.isArray(row.messageIds) ? row.messageIds : []).forEach(function(id) {
+if (id) drop[id] = true;
+});
+});
+return (Array.isArray(messages) ? messages : []).filter(function(message) {
+return !(message && message.id && drop[message.id]);
+});
+}
+
+function persistRetract(messageIds) {
+var ids = (Array.isArray(messageIds) ? messageIds : []).filter(Boolean);
+if (!ids.length) return;
+var row = { messageIds: ids, seq: Date.now() };
+chatRetracts = mergeRetractLists(chatRetracts, [row]);
+saveLocalRetracts();
+var email = '';
+try { email = localStorage.getItem('peptideUserEmail') || ''; } catch (e) {}
+if (!email || !window.firebase || !firebase.apps || !firebase.apps.length || !firebase.firestore) return;
+firebase.firestore().collection('users').doc(email).collection('snapshots').add({
+email: email,
+reason: 'retract',
+messageIds: ids,
+seq: row.seq,
+messageCount: ids.length
+}).catch(function() {});
+}
+
 function isMobileChatLayout() {
 try {
 return !!(window.matchMedia && window.matchMedia('(max-width: 720px)').matches);
@@ -2332,14 +2439,17 @@ var previousUser = '';
 hist.slice(2).forEach(function(msg) {
 if (msg.role === 'user') {
 previousUser = msg.content || '';
-addMsg('usr', displayUserMsg(msg.content), false);
+var userEl = addMsg('usr', displayUserMsg(msg.content), false);
+if (userEl && msg.id) userEl.dataset.messageId = msg.id;
 } else {
 var el = addMsg('bot', fmt(msg.content), false);
 if (el) el._plain = msg.content;
+if (el && msg.id) el.dataset.messageId = msg.id;
 attachRoutineAdd(el, msg.content);
 lastOffer = { el: el, text: msg.content, userText: previousUser };
 }
 });
+refreshEditButtons();
 if (lastOffer) offerStackSuggestions(lastOffer.el, lastOffer.text, lastOffer.userText);
 if (!holdChatMutation(box)) scrollToBottom();
 }
@@ -2386,6 +2496,7 @@ return { profile: profile, bloodworkNote: bloodworkNote };
 function loadMemory() {
 var userEmail = localStorage.getItem('peptideUserEmail');
 if (!userEmail) {
+hist = applyHistoryRetracts(hist);
 renderMemoryUI(null);
 refreshKnownFacts();
 markHistoryReady();
@@ -2396,6 +2507,7 @@ renderProState();
 return;
 }
 if (!window.firebase || !firebase.apps || !firebase.apps.length) {
+hist = applyHistoryRetracts(hist);
 renderMemoryUI(userEmail);
 refreshKnownFacts();
 markHistoryReady();
@@ -2437,10 +2549,11 @@ return;
 }
 var legacy = [];
 if (doc.exists && doc.data() && Array.isArray(doc.data().messages)) legacy = doc.data().messages;
-loadTranscript(userEmail).then(function(tail) {
+Promise.all([loadTranscript(userEmail), loadRetracts(userEmail)]).then(function(parts) {
+var tail = parts[0] || [];
 var merged = window.Transcript ? window.Transcript.mergeHistories(localSnapshot, legacy, tail) : { messages: localSnapshot.length >= legacy.length ? localSnapshot : legacy, pending: [] };
-hist = merged.messages;
-uploadPending(userEmail, merged.pending);
+hist = applyHistoryRetracts(merged.messages);
+uploadPending(userEmail, applyHistoryRetracts(merged.pending));
 saveChatHistory();
 knownCloudMsgCount = hist.length;
 maybeWriteSnapshot(userEmail, 'load');
@@ -2680,6 +2793,11 @@ if (data.status === 'complete') {
 finishLiveAnswer(data.text || '');
 return;
 }
+if (data.status === 'cancelled') {
+if (data.text) liveAnswer.fullText = data.text;
+finishStoppedAnswer();
+return;
+}
 if (data.status === 'error') {
 failLiveAnswer(data.error || 'The agent could not finish that answer. Please try again.');
 return;
@@ -2721,9 +2839,7 @@ if (assistantAlreadyKept(saved.messageId, '')) {
 clearInflight();
 return;
 }
-busy = true;
-var sendBtn = document.getElementById('sbtn');
-if (sendBtn) sendBtn.disabled = true;
+setComposerBusy(true);
 liveAnswer = {
 id: saved.id,
 messageId: saved.messageId || '',
@@ -2777,9 +2893,7 @@ liveAnswer.msgDiv.parentNode.removeChild(liveAnswer.msgDiv);
 }
 liveAnswer = null;
 clearInflight();
-busy = true;
-var sendBtn = document.getElementById('sbtn');
-if (sendBtn) sendBtn.disabled = true;
+setComposerBusy(true);
 shouldAutoScroll = true;
 showTyping(true);
 scrollToBottom(true);
@@ -2795,10 +2909,252 @@ function showStreamError(message) {
 showJobFailure(message);
 }
 
-function finishStream(opts) {
-busy = false;
+function setComposerBusy(isBusy) {
+busy = !!isBusy;
 var sendBtn = document.getElementById('sbtn');
-if (sendBtn) sendBtn.disabled = false;
+if (!sendBtn) return;
+sendBtn.disabled = false;
+if (busy) {
+sendBtn.classList.add('stop');
+sendBtn.textContent = 'Stop';
+sendBtn.setAttribute('aria-label', 'Stop');
+sendBtn.title = 'Stop';
+} else {
+sendBtn.classList.remove('stop');
+sendBtn.textContent = '↑';
+sendBtn.setAttribute('aria-label', 'Send');
+sendBtn.title = 'Send';
+}
+}
+
+function onComposerButton() {
+if (busy) {
+stopGenerating();
+return;
+}
+sendMsgFromInput();
+}
+
+function newChatRequestId() {
+return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function requestChatCancel(jobId, requestId) {
+var tasks = [];
+if (jobId) {
+tasks.push(fetch('/api/chat-jobs/' + encodeURIComponent(jobId) + '/cancel', { method: 'POST', cache: 'no-store' }).catch(function() {}));
+}
+tasks.push(fetch('/api/chat-cancel', {
+method: 'POST',
+headers: { 'Content-Type': 'application/json' },
+body: JSON.stringify({ requestId: requestId || '', jobId: jobId || '' }),
+cache: 'no-store'
+}).catch(function() {}));
+return Promise.all(tasks);
+}
+
+function removeStoppedNote() {
+var el = document.getElementById('stopped-note');
+if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+
+function showStoppedNote() {
+removeStoppedNote();
+var el = addMsg('stopped-note', 'Stopped.', false);
+if (el) el.id = 'stopped-note';
+}
+
+function finishStoppedAnswer() {
+if (!busy && !liveAnswer) return;
+var opts = {};
+var partial = '';
+var messageId = '';
+var msgDiv = null;
+if (liveAnswer) {
+if (liveAnswer.committed) return;
+if (liveAnswer.pollTimer) {
+clearTimeout(liveAnswer.pollTimer);
+liveAnswer.pollTimer = null;
+}
+opts = liveAnswer.opts || {};
+partial = liveAnswer.fullText || '';
+messageId = liveAnswer.messageId || '';
+msgDiv = liveAnswer.msgDiv;
+liveAnswer.committed = true;
+liveAnswer = null;
+}
+clearInflight();
+showTyping(false);
+removeStreamError();
+if (partial) {
+if (msgDiv) {
+msgDiv._streamText = partial;
+msgDiv._streamDone = true;
+msgDiv._streamNeedsCopy = true;
+paintStreamBubble(msgDiv);
+}
+commitAssistantText(messageId, partial);
+} else {
+if (msgDiv && msgDiv.parentNode && !(msgDiv.textContent || '').trim()) {
+msgDiv.parentNode.removeChild(msgDiv);
+}
+showStoppedNote();
+}
+stopRequested = false;
+finishStream(opts);
+refreshEditButtons();
+}
+
+function stopGenerating() {
+if (!busy && !(liveAnswer && !liveAnswer.committed)) return Promise.resolve();
+stopRequested = true;
+var jobId = liveAnswer && liveAnswer.id ? liveAnswer.id : '';
+var requestId = currentChatRequestId;
+if (liveAnswer) {
+liveAnswer.ignoreStream = true;
+liveAnswer.stopped = true;
+if (liveAnswer.pollTimer) {
+clearTimeout(liveAnswer.pollTimer);
+liveAnswer.pollTimer = null;
+}
+try { if (liveAnswer.reader && liveAnswer.reader.cancel) liveAnswer.reader.cancel(); } catch (e) {}
+}
+if (chatAbortController) {
+try { chatAbortController.abort(); } catch (e) {}
+chatAbortController = null;
+}
+var pending = requestChatCancel(jobId, requestId);
+finishStoppedAnswer();
+return pending;
+}
+
+function lastEditableUserIndex() {
+var i;
+for (i = hist.length - 1; i >= 0; i--) {
+if (!hist[i] || hist[i].role !== 'user') continue;
+var content = String(hist[i].content || '');
+if (content.indexOf('My profile:') === 0) return -1;
+if (content.indexOf('I have uploaded my file.') === 0) return -1;
+return i;
+}
+return -1;
+}
+
+function refreshEditButtons() {
+var box = document.getElementById('msgs');
+if (!box) return;
+var nodes = box.querySelectorAll('.msg.usr');
+var i;
+for (i = 0; i < nodes.length; i++) {
+nodes[i].classList.remove('has-edit');
+var old = nodes[i].querySelector('.msg-edit');
+if (old && old.parentNode) old.parentNode.removeChild(old);
+}
+if (!nodes.length) return;
+if (lastEditableUserIndex() < 0) return;
+var last = nodes[nodes.length - 1];
+var btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'msg-edit';
+btn.setAttribute('aria-label', 'Edit');
+btn.title = 'Edit';
+btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"></path><path d="M13 6l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>';
+btn.addEventListener('click', function(e) {
+e.stopPropagation();
+beginEditLastUser();
+});
+last.classList.add('has-edit');
+last.appendChild(btn);
+}
+
+function renderEditChip() {
+var chip = document.getElementById('edit-chip');
+if (!chip) return;
+chip.hidden = !editingLast;
+}
+
+function focusComposer() {
+var el = document.getElementById('cinput');
+if (!el) return;
+try { el.focus({ preventScroll: true }); } catch (e) {
+try { el.focus(); } catch (e2) {}
+}
+var end = el.value.length;
+try { el.setSelectionRange(end, end); } catch (e3) {}
+}
+
+function beginEditLastUser() {
+var start = function() {
+var idx = lastEditableUserIndex();
+if (idx < 0) return;
+var el = document.getElementById('cinput');
+if (!el) return;
+if (!editingLast) composerBeforeEdit = el.value;
+editingLast = true;
+el.value = String(hist[idx].content || '');
+ag(el);
+placeScheduleButton();
+renderEditChip();
+refreshEditButtons();
+focusComposer();
+};
+if (busy || (liveAnswer && !liveAnswer.committed)) {
+stopGenerating().then(start);
+return;
+}
+start();
+}
+
+function cancelEditLastUser() {
+if (!editingLast) return;
+editingLast = false;
+var el = document.getElementById('cinput');
+if (el) {
+el.value = composerBeforeEdit || '';
+ag(el);
+placeScheduleButton();
+}
+composerBeforeEdit = '';
+renderEditChip();
+refreshEditButtons();
+}
+
+function removeLastTurnFromDom() {
+var box = document.getElementById('msgs');
+if (!box) return;
+var nodes = Array.prototype.slice.call(box.querySelectorAll('.msg.usr, .msg.bot, .msg.err, .msg.stopped-note'));
+var lastUser = -1;
+var i;
+for (i = 0; i < nodes.length; i++) {
+if (nodes[i].classList.contains('usr')) lastUser = i;
+}
+if (lastUser < 0) return;
+for (i = nodes.length - 1; i >= lastUser; i--) {
+if (nodes[i].parentNode) nodes[i].parentNode.removeChild(nodes[i]);
+}
+}
+
+function truncateLastUserTurn() {
+var idx = lastEditableUserIndex();
+if (idx < 0) return false;
+var removed = hist.slice(idx);
+var ids = removed.map(function(message) { return message && message.id; }).filter(Boolean);
+hist = hist.slice(0, idx);
+persistRetract(ids);
+saveChatHistory();
+knownCloudMsgCount = hist.length;
+saveConversationAuto();
+removeLastTurnFromDom();
+if (userMessageCount > 0) userMessageCount -= 1;
+return true;
+}
+
+function finishStream(opts) {
+setComposerBusy(false);
+stopRequested = false;
+currentChatRequestId = '';
+chatAbortController = null;
+refreshEditButtons();
 if (opts && opts.onDone) opts.onDone();
 }
 
@@ -2813,6 +3169,14 @@ return 'The agent could not answer just now. Please try again.';
 function streamResponse(response, options) {
 var opts = options || {};
 showTyping(false);
+if (stopRequested) {
+finishStoppedAnswer();
+return;
+}
+if (response.status === 409) {
+finishStoppedAnswer();
+return;
+}
 if (!response.ok) {
 response.json().then(function(data) {
 var message = data && data.error && data.error.message;
@@ -2880,6 +3244,13 @@ liveAnswer.id = jobId;
 liveAnswer.messageId = messageId;
 }
 rememberInflight(jobId, messageId);
+if (stopRequested) requestChatCancel(jobId, currentChatRequestId);
+} else if (parsed.type === 'cancelled') {
+if (parsed.text) {
+fullText = parsed.text;
+if (liveAnswer) liveAnswer.fullText = fullText;
+}
+finishStoppedAnswer();
 } else if (parsed.type === 'known_facts' && parsed.facts) {
 if (liveAnswer) liveAnswer.factsApplied = true;
 saveKnownFacts(parsed.facts);
@@ -2907,8 +3278,16 @@ else updateJumpButton();
 function read() {
 reader.read().then(function(result) {
 if (!liveAnswer || liveAnswer.committed || liveAnswer.ignoreStream) return;
+if (stopRequested || liveAnswer.stopped) {
+finishStoppedAnswer();
+return;
+}
 if (result.done) {
 if (buffer.trim()) consumeLine(buffer);
+if (stopRequested) {
+finishStoppedAnswer();
+return;
+}
 if (sawError) {
 failLiveAnswer(pendingFailure || 'The agent could not finish that answer. Please try again.');
 return;
@@ -2924,6 +3303,10 @@ for (var i = 0; i < lines.length; i++) consumeLine(lines[i]);
 read();
 }).catch(function() {
 if (!liveAnswer || liveAnswer.committed || liveAnswer.ignoreStream) return;
+if (stopRequested || liveAnswer.stopped) {
+finishStoppedAnswer();
+return;
+}
 showTyping(false);
 if (sawError) {
 failLiveAnswer(pendingFailure || 'The agent could not finish that answer. Please try again.');
@@ -2951,13 +3334,21 @@ skipSaveModal: !!opts.skipSaveModal,
 streamError: opts.streamError || '',
 onDone: opts.onDone || null
 };
+stopRequested = false;
+currentChatRequestId = newChatRequestId();
+chatAbortController = typeof AbortController === 'function' ? new AbortController() : null;
 fetch(BACKEND, {
 method: 'POST',
 headers: { 'Content-Type': 'application/json' },
-body: chatRequestBody(opts.maxTokens || 5000, assistantMessageId)
+body: chatRequestBody(opts.maxTokens || 5000, assistantMessageId),
+signal: chatAbortController ? chatAbortController.signal : undefined
 }).then(function(response) {
 streamResponse(response, opts);
 }).catch(function() {
+if (stopRequested) {
+finishStoppedAnswer();
+return;
+}
 showTyping(false);
 showJobFailure(opts.streamError || 'The agent could not answer just now. Please try again.');
 finishStream(opts);
@@ -2971,16 +3362,18 @@ if (!historyReady) {
 setTimeout(function() { sendMsg(text); }, 100);
 return;
 }
-busy = true;
-document.getElementById('sbtn').disabled = true;
+removeStoppedNote();
+setComposerBusy(true);
 shouldAutoScroll = true;
-addMsg('usr', displayUserMsg(text));
-appendHist('user', text);
+var userEl = addMsg('usr', displayUserMsg(text));
+var saved = appendHist('user', text);
+if (userEl && saved && saved.id) userEl.dataset.messageId = saved.id;
 saveChatHistory();
 saveConversationAuto();
 userMessageCount++;
 showTyping(true);
 scrollToBottom(true);
+refreshEditButtons();
 postChat({});
 }
 
@@ -3045,6 +3438,7 @@ var note = composeOutgoing(txt);
 el.value = '';
 el.style.height = 'auto';
 clearPendingQuote();
+if (editingLast) cancelEditLastUser();
 submitBloodwork(note);
 return;
 }
@@ -3053,6 +3447,12 @@ var outgoing = composeOutgoing(txt);
 el.value = '';
 el.style.height = 'auto';
 clearPendingQuote();
+if (editingLast) {
+editingLast = false;
+composerBeforeEdit = '';
+renderEditChip();
+truncateLastUserTurn();
+}
 sendMsg(outgoing);
 }
 
@@ -3207,18 +3607,15 @@ showUploadNote('', false);
 function submitBloodwork(note, waiting) {
 if (!waiting && busy) return;
 if (!pendingFiles.length) {
-busy = false;
-document.getElementById('sbtn').disabled = false;
+setComposerBusy(false);
 return;
 }
 if (!historyReady) {
-busy = true;
-document.getElementById('sbtn').disabled = true;
+setComposerBusy(true);
 setTimeout(function() { submitBloodwork(note, true); }, 100);
 return;
 }
-busy = true;
-document.getElementById('sbtn').disabled = true;
+setComposerBusy(true);
 shouldAutoScroll = true;
 scrollToBottom(true);
 showUploadNote('Reading your files...', false);
@@ -3240,8 +3637,7 @@ var message = data.error || 'Could not read those files. Try a clearer image or 
 showUploadNote(message, true);
 addMsg('err', message);
 restoreComposerNote(note);
-busy = false;
-document.getElementById('sbtn').disabled = false;
+setComposerBusy(false);
 return;
 }
 localStorage.setItem('peptideBloodwork', data.extractedText);
@@ -3270,8 +3666,7 @@ onDone: finishBloodworkUi
 showUploadNote('Upload failed. Check your connection and try again.', true);
 addMsg('err', 'Upload failed. Check your connection and try again.');
 restoreComposerNote(note);
-busy = false;
-document.getElementById('sbtn').disabled = false;
+setComposerBusy(false);
 });
 }
 
@@ -4660,7 +5055,8 @@ stackChanged: stackChanged,
 knownFacts: loadKnownFacts(),
 labs: recentLabsPayload(),
 email: email,
-assistantMessageId: assistantMessageId || ''
+assistantMessageId: assistantMessageId || '',
+chatRequestId: currentChatRequestId || ''
 });
 }
 
@@ -6244,6 +6640,9 @@ applyTextSize(100, true);
 }
 var starterMsgs = document.querySelectorAll('#msgs .msg.bot, #msgs .msg.usr');
 for (var b = 0; b < starterMsgs.length; b++) addCopyButton(starterMsgs[b]);
+refreshEditButtons();
+var editCancel = document.getElementById('edit-chip-cancel');
+if (editCancel) editCancel.addEventListener('click', function() { cancelEditLastUser(); });
 var msgsBox = document.getElementById('msgs');
 if (msgsBox) {
 msgsBox.addEventListener('pointerdown', noteMsgsPointerDown, { passive: true });
@@ -6431,6 +6830,7 @@ if (document.visibilityState === 'visible') onAnswerForeground();
 });
 window.addEventListener('pageshow', function() { onAnswerForeground(); });
 window.addEventListener('online', function() { onAnswerForeground(); });
+loadLocalRetracts();
 loadChatHistory();
 loadMemory();
 });

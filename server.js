@@ -10,7 +10,7 @@ const crypto = require('crypto');
 const { loadCatalogs, catalogSummary, formatModelCatalog, suggestStackItems, catalogChipItems, aliasesFor, catalogAvailability, formatAvailabilityNote, sourcingContextText } = require('./lib/catalogs');
 const { createFilteredSession } = require('./lib/chat-stream');
 const { outputTokenBudget, streamAnswer } = require('./lib/chat-rounds');
-const { createJobRegistry, snapshotBody } = require('./lib/chat-jobs');
+const { createJobRegistry, snapshotBody, safeMessageId } = require('./lib/chat-jobs');
 const { buildChatGuidance } = require('./lib/reply-policy');
 const { looksLikeSupplementLabel, isLabUnit, filterLabMarkers } = require('./lib/lab-markers');
 const { prepareMessagesForModel, plainText, totalChars } = require('./lib/history-window');
@@ -552,11 +552,25 @@ function friendlyAnthropicMessage(status, bodyText) {
   return 'The agent could not answer just now. Please try again.';
 }
 
+function chatRequestCancelled(requestId) {
+  return !!(chatJobs && requestId && chatJobs.isRequestCancelled(requestId));
+}
+
+function abandonChatResponse(res) {
+  if (!res || res.headersSent || res.writableEnded) return;
+  res.status(409).json({ error: { message: 'Stopped.' }, cancelled: true });
+}
+
 app.post('/chat', async (req, res) => {
   let session = null;
   try {
     const body = req.body || {};
     const { model, max_tokens } = body;
+    const chatRequestId = safeMessageId(body.chatRequestId);
+    if (chatRequestCancelled(chatRequestId)) {
+      abandonChatResponse(res);
+      return;
+    }
     const incoming = body.messages;
     const memory = buildMemoryContext({
       rawMessages: Array.isArray(incoming) ? incoming : [],
@@ -582,6 +596,10 @@ app.post('/chat', async (req, res) => {
     let retrievalQuestion = guidance.retrievalQuery || question;
     if (retrievalQuestion.length > 4000) retrievalQuestion = retrievalQuestion.slice(-4000);
     const context = await getRelevantContext(retrievalQuestion);
+    if (chatRequestCancelled(chatRequestId)) {
+      abandonChatResponse(res);
+      return;
+    }
     let systemWithContext = context ? SYSTEM_PROMPT + '\n\nRELEVANT EXPERT CONTENT FROM YOUR KNOWLEDGE BASE:\n' + context : SYSTEM_PROMPT;
     systemWithContext += '\n\n' + formatModelCatalog(productCatalogs);
     const stackBlock = formatActiveStack(body.activeStack);
@@ -617,6 +635,14 @@ app.post('/chat', async (req, res) => {
 
     const response = await openAnthropic(prepared);
 
+    if (chatRequestCancelled(chatRequestId)) {
+      try {
+        if (response.body && typeof response.body.destroy === 'function') response.body.destroy();
+      } catch (destroyErr) {}
+      abandonChatResponse(res);
+      return;
+    }
+
     if (!response.ok) {
       let errText = '';
       try {
@@ -636,13 +662,23 @@ app.post('/chat', async (req, res) => {
     const job = chatJobs.createJob({
       email: body.email,
       messageId: body.assistantMessageId,
+      requestId: chatRequestId,
       knownFacts: memory.knownFacts
     });
     session = createFilteredSession(null, productCatalogs, sourcingText, guidance.policy);
     chatJobs.followSession(job, session);
+    if (chatRequestCancelled(chatRequestId) || job.status === 'cancelled') {
+      try {
+        if (response.body && typeof response.body.destroy === 'function') response.body.destroy();
+      } catch (destroyErr) {}
+      chatJobs.cancel(job);
+      chatJobs.attach(job, req, res, { replay: true });
+      return;
+    }
     // Closing the socket only detaches this response. Generation runs to completion.
     chatJobs.attach(job, req, res, { replay: true });
     await streamAnswer(session, async function(convo, round) {
+      if (chatRequestCancelled(chatRequestId) || job.status === 'cancelled') return null;
       if (round === 0) return response.body;
       const next = await openAnthropic(convo);
       if (!next.ok || !next.body) {
@@ -660,7 +696,7 @@ app.post('/chat', async (req, res) => {
 
   } catch (err) {
     console.error('Chat error:', err);
-    if (session && session.getStatus() !== 'complete' && session.getStatus() !== 'error') {
+    if (session && session.getStatus() !== 'complete' && session.getStatus() !== 'error' && session.getStatus() !== 'cancelled') {
       try { session.fail('The agent could not answer just now. Please try again.'); } catch (failErr) {}
     }
     if (!res.headersSent) {

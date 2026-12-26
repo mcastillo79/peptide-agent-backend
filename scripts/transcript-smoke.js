@@ -4,7 +4,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { mergeHistories, messageKey } = require('../lib/transcript');
+const { mergeHistories, messageKey, applyRetracts } = require('../lib/transcript');
 
 function fail(message) {
   console.error('FAIL ' + message);
@@ -69,5 +69,15 @@ const same = messageKey(msg('user', 'hello'));
 assert(same === messageKey(msg('user', 'hello')));
 assert(same !== messageKey(msg('assistant', 'hello')));
 assert(same !== messageKey(msg('user', 'hello!')));
+
+const kept = applyRetracts([
+  { id: 'u1', role: 'user', content: 'Keep me' },
+  { id: 'u2', role: 'user', content: 'Typo mesage' },
+  { id: 'a2', role: 'assistant', content: 'Partial reply' }
+], [{ messageIds: ['u2', 'a2'] }]);
+assert(kept.length === 1, 'retract left ' + kept.length + ' messages');
+assert(kept[0].id === 'u1', 'retract dropped the wrong message');
+assert(html.indexOf('applyRetracts') !== -1, 'page does not apply history retracts');
+assert(html.indexOf("reason: 'retract'") !== -1, 'page does not persist retract records');
 
 console.log('transcript smoke ok');
