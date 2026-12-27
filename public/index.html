@@ -4347,6 +4347,7 @@ else if (item.time) line = item.time;
 html += '<label class="stack-suggest-item"><input type="checkbox" checked data-index="' + index + '"><span>';
 html += '<span class="suggest-name">' + escapeHtml(item.name) + '</span>';
 if (line) html += '<span class="routine-item-meta">' + escapeHtml(line) + '</span>';
+if (item.notes) html += '<span class="routine-item-meta">' + escapeHtml(item.notes) + '</span>';
 if (item.group) html += '<span class="routine-item-group">' + escapeHtml(item.group) + '</span>';
 if (item.disclaimer) html += '<span class="suggest-disclaimer">' + escapeHtml(item.disclaimer) + '</span>';
 html += '</span></label>';
@@ -4396,6 +4397,7 @@ existing.dose = String(sug.dose || '');
 existing.time = String(sug.time || '');
 existing.group = String(sug.group || '');
 existing.schedule = String(sug.schedule || '');
+if (sug.notes) existing.notes = String(sug.notes);
 existing.status = 'taking';
 existing.active = true;
 updated += 1;
@@ -4414,7 +4416,7 @@ schedule: String(sug.schedule || ''),
 time: String(sug.time || ''),
 group: String(sug.group || ''),
 startDate: '',
-notes: '',
+notes: String(sug.notes || ''),
 timeOfDay: '',
 active: true,
 status: 'taking'

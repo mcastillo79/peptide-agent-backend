@@ -55,6 +55,29 @@ const SIDE_EFFECTS = [
   '- Magnesium glycinate: 400 mg'
 ].join('\n');
 
+const LABEL_MIXED = [
+  '**When you DO restart (Week 2)**',
+  '- **Dose:** 1 cap every 7 days (yes, weekly; not daily)',
+  '- **Timing:** Morning with ground beef',
+  '- **Pair with:** L-glutamine 5g daily, Zinc carnosine 75 mg daily (keep gut lining strong)',
+  '- **Pair with:** Electrolytes (maintain 4\u20135g Na, 3\u20134g K, 750 mg Mg daily)',
+  '- **Tirzepatide:** 1 cap every 7 days',
+  '**Gradual titration**',
+  '- **Week 1 (of restart):** 1 cap weekly',
+  '- **Week 2:** 1 cap every 5 days',
+  '- **BPC-157:** 250 mcg daily',
+  '- **Magnesium glycinate:** 400 mg bedtime'
+].join('\n');
+
+const LABELS_ONLY = [
+  '**When you DO restart (Week 2)**',
+  '- **Dose:** 1 cap every 7 days (yes, weekly; not daily)',
+  '- **Timing:** Morning with ground beef',
+  '**Gradual titration**',
+  '- **Week 1 (of restart):** 1 cap weekly',
+  '- **Week 2:** 1 cap every 5 days'
+].join('\n');
+
 function fail(message) {
   console.error('FAIL ' + message);
   process.exit(1);
@@ -442,6 +465,64 @@ async function main() {
     await evaluate(cdp, `(function() {
       closeRoutineSheet(false);
       var el = document.getElementById('shot-noise');
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      return document.querySelectorAll('.routine-add').length;
+    })()`);
+
+    const labelSheet = await evaluate(cdp, `(function() {
+      closeRoutineSheet(false);
+      hideSaveModal();
+      var text = ${JSON.stringify(LABEL_MIXED)};
+      var el = addMsg('bot', fmt(text), false);
+      el.id = 'shot-labels';
+      attachRoutineAdd(el, text);
+      var btn = el.nextElementSibling && el.nextElementSibling.querySelector('button');
+      if (!btn) return { ok: false };
+      btn.click();
+      var names = Array.prototype.map.call(document.querySelectorAll('#routine-sheet .suggest-name'), function(node) { return node.textContent; });
+      var body = document.getElementById('routine-sheet-body').textContent;
+      var msgs = document.getElementById('msgs');
+      el.scrollIntoView({ block: 'start' });
+      msgs.scrollTop = Math.max(0, el.offsetTop - 8);
+      return {
+        ok: true,
+        hidden: document.getElementById('routine-sheet').hidden,
+        names: names,
+        body: body,
+        checked: document.querySelectorAll('#routine-sheet input:checked').length
+      };
+    })()`);
+    assert(labelSheet.ok && labelSheet.hidden === false, 'label sheet did not open ' + JSON.stringify(labelSheet));
+    assert(labelSheet.names.join('|') === 'L-glutamine|Zinc carnosine|Electrolytes|Tirzepatide|BPC-157|Magnesium glycinate', 'label sheet names ' + labelSheet.names.join('|'));
+    assert(labelSheet.names.indexOf('Dose') === -1 && labelSheet.names.indexOf('Timing') === -1 && labelSheet.names.indexOf('Pair with') === -1, 'label sheet kept metadata names ' + labelSheet.names.join('|'));
+    assert(labelSheet.names.indexOf('Week 1 (of restart)') === -1 && labelSheet.names.indexOf('Week 2') === -1, 'label sheet kept schedule names ' + labelSheet.names.join('|'));
+    assert(labelSheet.body.indexOf('Pair with') === -1, 'label sheet kept Pair with ' + labelSheet.body);
+    assert(labelSheet.checked === 6, 'label sheet checked ' + labelSheet.checked);
+    await shot(cdp, 'routine_protocol_labels_390.png');
+
+    const labelsOnly = await evaluate(cdp, `(function() {
+      closeRoutineSheet(false);
+      var previous = document.getElementById('shot-labels');
+      if (previous) {
+        var extra = previous.nextElementSibling;
+        if (extra && extra.classList.contains('routine-add')) extra.parentNode.removeChild(extra);
+        previous.parentNode.removeChild(previous);
+      }
+      var text = ${JSON.stringify(LABELS_ONLY)};
+      var parsed = parseRoutineReply(text);
+      var el = addMsg('bot', fmt(text), false);
+      el.id = 'shot-labels-only';
+      attachRoutineAdd(el, text);
+      return {
+        parsed: parsed,
+        button: !!(el.nextElementSibling && el.nextElementSibling.classList.contains('routine-add'))
+      };
+    })()`);
+    assert(labelsOnly.parsed === null && labelsOnly.button === false, 'labels-only reply showed the button ' + JSON.stringify(labelsOnly));
+
+    await evaluate(cdp, `(function() {
+      closeRoutineSheet(false);
+      var el = document.getElementById('shot-labels-only');
       if (el && el.parentNode) el.parentNode.removeChild(el);
       return document.querySelectorAll('.routine-add').length;
     })()`);

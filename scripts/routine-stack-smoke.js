@@ -124,6 +124,140 @@ assert(stack.routineStackCandidate('Daily', 'TB-500: every 8 hours').name === 'T
 assert(stack.routineStackCandidate('Morning', 'TB-500: 3x').name === 'TB-500', '3x');
 assert(stack.routineStackCandidate('Morning', 'BPC-157: 8:00 AM').name === 'BPC-157', 'clock time');
 
+const LABEL_REPLY = [
+  '**When you DO restart (Week 2)**',
+  '- **Dose:** 1 cap every 7 days (yes, weekly; not daily)',
+  '- **Timing:** Morning with ground beef',
+  '- **Pair with:** L-glutamine 5g daily, Zinc carnosine 75 mg daily (keep gut lining strong)',
+  '- **Pair with:** Electrolytes (maintain 4\u20135g Na, 3\u20134g K, 750 mg Mg daily)',
+  '**Gradual titration**',
+  '- **Week 1 (of restart):** 1 cap weekly',
+  '- **Week 2:** 1 cap every 5 days',
+  '- **Tirzepatide:** 1 cap every 7 days',
+  '- **BPC-157:** 250 mcg daily',
+  '- **TB-500:** 2 mg weekly',
+  '- **Magnesium glycinate:** 400 mg bedtime',
+  '- **NAD+:** 50 mg daily',
+  '- **Retatrutide:** 2 mg weekly'
+].join('\n');
+
+const DASH_LABEL_REPLY = [
+  '**When you DO restart (Week 2)**',
+  '- **Dose** \u2014 1 cap every 7 days (yes, weekly; not daily)',
+  '- **Timing** \u2014 Morning with ground beef',
+  '- **Pair with** \u2014 L-glutamine 5g daily, Zinc carnosine 75 mg daily (keep gut lining strong)',
+  '- **Pair with** \u2014 Electrolytes (maintain 4\u20135g Na, 3\u20134g K, 750 mg Mg daily)',
+  '**Gradual titration**',
+  '- **Week 1 (of restart)** \u2014 1 cap weekly',
+  '- **Week 2** \u2014 1 cap every 5 days',
+  '- **Magnesium:** 400 mg daily',
+  '- **BPC-157:** 250 mcg daily'
+].join('\n');
+
+const LABELS_ONLY = [
+  '**When you DO restart (Week 2)**',
+  '- **Dose:** 1 cap every 7 days (yes, weekly; not daily)',
+  '- **Timing:** Morning with ground beef',
+  '**Gradual titration**',
+  '- **Week 1 (of restart):** 1 cap weekly',
+  '- **Week 2:** 1 cap every 5 days',
+  '- **Diet:** ground beef daily',
+  '- **Hydration:** electrolytes with meals'
+].join('\n');
+
+[
+  ['When you DO restart (Week 2)', 'Dose: 1 cap every 7 days (yes, weekly; not daily)'],
+  ['When you DO restart (Week 2)', '**Dose:** 1 cap every 7 days (yes, weekly; not daily)'],
+  ['When you DO restart (Week 2)', 'Dosage: 250 mcg daily'],
+  ['When you DO restart (Week 2)', 'Dosing: 1 mg weekly'],
+  ['When you DO restart (Week 2)', 'Timing: Morning with ground beef'],
+  ['When you DO restart (Week 2)', '**Timing** \u2014 Morning with ground beef'],
+  ['When you DO restart (Week 2)', 'Frequency: daily'],
+  ['When you DO restart (Week 2)', 'Schedule: weekly'],
+  ['When you DO restart (Week 2)', 'Duration: 8 weeks'],
+  ['When you DO restart (Week 2)', 'Route: oral'],
+  ['When you DO restart (Week 2)', 'Cycle: 4 weeks on'],
+  ['When you DO restart (Week 2)', 'Administration: morning'],
+  ['When you DO restart (Week 2)', 'Pair with: L-glutamine 5g daily'],
+  ['When you DO restart (Week 2)', 'Combine with: Zinc 25 mg daily'],
+  ['When you DO restart (Week 2)', 'Stack with: Magnesium 400 mg'],
+  ['Gradual titration', 'Week 1 (of restart): 1 cap weekly'],
+  ['Gradual titration', '**Week 1 (of restart)** \u2014 1 cap weekly'],
+  ['Gradual titration', 'Week 2: 1 cap every 5 days'],
+  ['Gradual titration', 'Weeks 1\u20134: 1 cap weekly'],
+  ['Gradual titration', 'Day 1: 1 cap'],
+  ['Gradual titration', 'Days 1\u20133: 1 cap daily'],
+  ['Gradual titration', 'Month 1: 2.5 mg weekly'],
+  ['Gradual titration', 'Phase 1: 250 mcg daily'],
+  ['Gradual titration', 'Step 1: 1 cap weekly'],
+  ['Gradual titration', 'Stage 1: 2 mg weekly'],
+  ['Daily', 'Morning: 400 mg'],
+  ['Daily', 'Evening: 200 mg'],
+  ['Daily', 'Bedtime: 400 mg'],
+  ['Daily', 'AM: 1 cap'],
+  ['Daily', 'PM: 1 cap'],
+  ['Daily', 'Pre-workout: 5 g'],
+  ['Daily', 'Post-workout: 5 g'],
+  ['Daily', 'With meals: 1 cap'],
+  ['Daily', 'Fasted: 1 cap'],
+  ['Notes', 'Goal: stay consistent daily'],
+  ['Daily', 'Purpose: gut support 5 g daily'],
+  ['Daily', 'Why: 5 g daily'],
+  ['Daily', 'How: mix 5 g daily'],
+  ['Daily', 'When: morning'],
+  ['Daily', 'Monitor: labs monthly'],
+  ['Daily', 'Labs: monthly'],
+  ['Daily', 'Diet: ground beef daily'],
+  ['Daily', 'Food: protein daily'],
+  ['Daily', 'Hydration: 3 L daily'],
+  ['Daily', 'Lifestyle: walk daily'],
+  ['Daily', 'Side effects: nausea daily'],
+  ['Daily', 'Safety: stop if swelling'],
+  ['Daily', 'Avoid: alcohol daily'],
+  ['Daily', 'Stop if: rash appears daily'],
+  ['Daily', 'Restart: 1 cap weekly'],
+  ['Daily', 'Titration: 1 cap weekly'],
+  ['Daily', 'Maintenance: 1 mg weekly'],
+  ['Daily', 'Loading: 2 mg daily'],
+  ['Daily', 'Tapering: 1 mg weekly']
+].forEach(function(pair) {
+  const got = stack.routineStackCandidate(pair[0], pair[1]);
+  assert(got === null, 'kept a protocol label ' + JSON.stringify(pair) + ' -> ' + JSON.stringify(got));
+});
+
+const labeled = stack.parseRoutineCandidates(LABEL_REPLY);
+const labeledNames = labeled.map(function(item) { return item.name; });
+assert(labeledNames.join('|') === 'L-glutamine|Zinc carnosine|Electrolytes|Tirzepatide|BPC-157|TB-500|Magnesium glycinate|NAD+|Retatrutide', 'label reply names ' + labeledNames.join('|'));
+assert(labeledNames.indexOf('Dose') === -1 && labeledNames.indexOf('Timing') === -1 && labeledNames.indexOf('Pair with') === -1, 'label reply kept metadata ' + labeledNames.join('|'));
+assert(labeledNames.indexOf('Week 1 (of restart)') === -1 && labeledNames.indexOf('Week 2') === -1 && labeledNames.indexOf('Gradual titration') === -1, 'label reply kept schedule names ' + labeledNames.join('|'));
+const labeledByName = {};
+labeled.forEach(function(item) { labeledByName[item.name] = item; });
+assert(labeledByName['L-glutamine'].dose === '5g daily' && labeledByName['L-glutamine'].notes === 'keep gut lining strong', 'glutamine pair ' + JSON.stringify(labeledByName['L-glutamine']));
+assert(labeledByName['Zinc carnosine'].dose === '75 mg daily', 'zinc pair ' + JSON.stringify(labeledByName['Zinc carnosine']));
+assert(labeledByName['Electrolytes'].dose.indexOf('750 mg Mg daily') !== -1, 'electrolytes pair ' + JSON.stringify(labeledByName['Electrolytes']));
+assert(labeledByName['Tirzepatide'].dose === '1 cap every 7 days', 'tirzepatide ' + JSON.stringify(labeledByName['Tirzepatide']));
+assert(labeledByName['BPC-157'].dose === '250 mcg daily' && labeledByName['TB-500'].dose === '2 mg weekly', 'peptides ' + JSON.stringify(labeled));
+assert(labeledByName['NAD+'].dose === '50 mg daily' && labeledByName['Retatrutide'].dose === '2 mg weekly', 'catalog compounds ' + JSON.stringify(labeled));
+assert(stack.parseRoutineReply(LABEL_REPLY).length === 9, 'label reply should show the button');
+
+const dashed = stack.parseRoutineCandidates(DASH_LABEL_REPLY);
+assert(dashed.map(function(item) { return item.name; }).join('|') === 'L-glutamine|Zinc carnosine|Electrolytes|Magnesium|BPC-157', 'dash label reply ' + JSON.stringify(dashed));
+
+assert(stack.parseRoutineCandidates(LABELS_ONLY).length === 0, 'labels-only reply produced ' + JSON.stringify(stack.parseRoutineCandidates(LABELS_ONLY)));
+assert(stack.parseRoutineReply(LABELS_ONLY) === null, 'labels-only reply should not show the button');
+
+const headerOnly = stack.parseRoutineReply('**BPC-157**\n- **Dose:** 250 mcg daily\n- **Timing:** Morning\n**TB-500**\n- **Dose:** 2 mg weekly\n- **Timing:** Evening');
+assert(headerOnly && headerOnly.map(function(item) { return item.name; }).join('|') === 'BPC-157|TB-500', 'header compounds ' + JSON.stringify(headerOnly));
+assert(headerOnly[0].dose === '250 mcg daily' && headerOnly[0].time === 'Morning', 'header BPC harvest ' + JSON.stringify(headerOnly[0]));
+assert(headerOnly[1].dose === '2 mg weekly' && headerOnly[1].time === 'Evening', 'header TB harvest ' + JSON.stringify(headerOnly[1]));
+
+const duped = stack.parseRoutineCandidates('**Daily**\n- BPC-157: 250 mcg daily\n- BPC-157: 250 mcg daily\n- TB-500: 2 mg weekly');
+assert(duped.map(function(item) { return item.name; }).join('|') === 'BPC-157|TB-500', 'duplicate compounds ' + JSON.stringify(duped));
+
+const pairOnly = stack.parseRoutineCandidates('**Gut support**\n- Pair with: L-glutamine 5g daily, Zinc carnosine 75 mg daily\n- Pair with: Electrolytes (maintain 4\u20135g Na, 3\u20134g K, 750 mg Mg daily)');
+assert(pairOnly.map(function(item) { return item.name; }).join('|') === 'L-glutamine|Zinc carnosine|Electrolytes', 'pair-only reply ' + JSON.stringify(pairOnly));
+assert(stack.routineStackCandidates('Gut support', 'Pair with: L-glutamine 5g daily and Zinc carnosine 75 mg daily').map(function(item) { return item.name; }).join('|') === 'L-glutamine|Zinc carnosine', 'and-separated pair');
+
 assert(html.includes('<script src="/routine-stack.js"></script>'), 'page should load the stack filter');
 assert(html.includes('function parseRoutineReply'), 'page wrapper missing');
 assert(html.includes('RoutineStack.parseRoutineReply'), 'page should call the shared parser');
