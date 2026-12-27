@@ -436,7 +436,9 @@ body.dark .status-btn.on { background: var(--accent); color: #04140a; border-col
 .stack-meta, .empty-note, .lab-summary, .lab-files { color: var(--text-soft); font-size: 0.75rem; line-height: 1.45; }
 .stack-meta { margin-top: 4px; }
 .mini-btn { border: 1px solid var(--border-col); background: var(--input-bg); color: var(--text-main); border-radius: 999px; padding: 4px 8px; font-size: 0.6875rem; font-weight: 700; cursor: pointer; font-family: inherit; }
-.mini-btn.danger { color: #c53030; }
+.mini-btn.danger { color: #c53030; min-width: 44px; min-height: 44px; padding: 10px 12px; flex-shrink: 0; touch-action: manipulation; }
+#known-facts .stack-top { align-items: center; }
+#known-facts .intake-field { margin-bottom: 0; }
 .lab-card { border-left: 2px solid var(--accent); margin: 0 0 4px 6px; padding: 0 0 14px 12px; }
 .lab-date { font-size: 0.75rem; font-weight: 700; color: var(--text-main); }
 .lab-files { margin: 2px 0 8px; }
@@ -4981,7 +4983,7 @@ function saveKnownFacts(facts, options) {
 var clean = window.KnownFacts ? window.KnownFacts.normalizeFacts(facts) : facts;
 try { localStorage.setItem('peptideKnownFacts', JSON.stringify(clean)); } catch (e) {}
 if (!options || options.cloud !== false) syncKnownFacts(clean);
-renderKnownFacts();
+renderKnownFacts(true);
 return clean;
 }
 
@@ -5009,11 +5011,11 @@ return next;
 return saveKnownFacts(next);
 }
 
-function renderKnownFacts() {
+function renderKnownFacts(force) {
 var list = document.getElementById('known-facts-list');
 if (!list || !window.KnownFacts) return;
 var active = document.activeElement;
-if (active && active.getAttribute && active.getAttribute('data-fact-edit')) return;
+if (!force && active && active.getAttribute && active.getAttribute('data-fact-edit')) return;
 var facts = loadKnownFacts();
 if (!facts.items || !facts.items.length) {
 list.innerHTML = '<p class="empty-note">Nothing saved yet. Mention a medication, goal, or condition in chat, or add it here.</p>';
@@ -5021,8 +5023,24 @@ return;
 }
 list.innerHTML = facts.items.map(function(item) {
 var label = window.KnownFacts.CATEGORY_LABELS[item.category] || 'Fact';
-return '<article class="stack-item"><div class="stack-top"><div style="flex:1;min-width:0"><div class="fact-cat">' + escapeHtml(label) + '</div><div class="intake-field"><input type="text" data-fact-edit data-key="' + escapeAttr(item.key) + '" value="' + escapeAttr(item.text) + '" maxlength="160" aria-label="' + escapeAttr(label) + '"></div></div><button type="button" class="mini-btn danger" data-fact-remove data-key="' + escapeAttr(item.key) + '">Remove</button></div></article>';
+return '<article class="stack-item"><div class="stack-top"><div style="flex:1;min-width:0"><div class="fact-cat">' + escapeHtml(label) + '</div><div class="intake-field"><input type="text" data-fact-edit data-key="' + escapeAttr(item.key) + '" value="' + escapeAttr(item.text) + '" maxlength="160" aria-label="' + escapeAttr(label) + '"></div></div><button type="button" class="mini-btn danger" data-fact-remove="1" data-key="' + escapeAttr(item.key) + '" aria-label="Remove ' + escapeAttr(item.text) + '">Remove</button></div></article>';
 }).join('');
+}
+
+function closestKnownFactRemove(node) {
+if (!node) return null;
+if (node.closest) return node.closest('[data-fact-remove]');
+var btn = node;
+var list = document.getElementById('known-facts-list');
+while (btn && btn !== list && !(btn.hasAttribute && btn.hasAttribute('data-fact-remove'))) btn = btn.parentNode;
+return btn && btn !== list ? btn : null;
+}
+
+function removeKnownFactByKey(key) {
+if (!window.KnownFacts || !key) return;
+var active = document.activeElement;
+if (active && active.getAttribute && active.getAttribute('data-fact-edit') && typeof active.blur === 'function') active.blur();
+saveKnownFacts(window.KnownFacts.dismissFact(loadKnownFacts(), key));
 }
 
 function addKnownFactFromForm() {
@@ -6552,16 +6570,45 @@ addKnownFactFromForm();
 });
 var factList = document.getElementById('known-facts-list');
 if (factList) {
+var factRemoveArmed = null;
+var skipFactRemoveClick = false;
+factList.addEventListener('pointerdown', function(e) {
+var btn = closestKnownFactRemove(e.target);
+factRemoveArmed = btn;
+if (!btn) return;
+e.preventDefault();
+});
+factList.addEventListener('pointerup', function(e) {
+var btn = closestKnownFactRemove(e.target);
+var armed = factRemoveArmed;
+factRemoveArmed = null;
+if (!armed || !btn || armed !== btn || !window.KnownFacts) return;
+skipFactRemoveClick = true;
+removeKnownFactByKey(btn.getAttribute('data-key'));
+setTimeout(function() { skipFactRemoveClick = false; }, 400);
+});
+factList.addEventListener('pointercancel', function() {
+factRemoveArmed = null;
+});
 factList.addEventListener('click', function(e) {
-var btn = e.target;
-while (btn && btn !== factList && !(btn.getAttribute && btn.getAttribute('data-fact-remove'))) btn = btn.parentNode;
-if (!btn || btn === factList || !window.KnownFacts) return;
-saveKnownFacts(window.KnownFacts.dismissFact(loadKnownFacts(), btn.getAttribute('data-key')));
+var btn = closestKnownFactRemove(e.target);
+if (!btn || !window.KnownFacts) return;
+e.preventDefault();
+if (skipFactRemoveClick) return;
+removeKnownFactByKey(btn.getAttribute('data-key'));
 });
 factList.addEventListener('change', function(e) {
 var input = e.target;
 if (!input || !input.getAttribute || !input.getAttribute('data-fact-edit') || !window.KnownFacts) return;
-saveKnownFacts(window.KnownFacts.editFact(loadKnownFacts(), input.getAttribute('data-key'), input.value));
+var key = input.getAttribute('data-key');
+var value = input.value;
+setTimeout(function() {
+if (!window.KnownFacts) return;
+var current = loadKnownFacts();
+var stillThere = (current.items || []).some(function(item) { return item.key === key; });
+if (!stillThere) return;
+saveKnownFacts(window.KnownFacts.editFact(current, key, value));
+}, 0);
 });
 }
 document.getElementById('stack-name').addEventListener('keydown', function(e) {
@@ -6569,6 +6616,10 @@ if (e.key === 'Enter') {
 e.preventDefault();
 addStackFromForm();
 }
+});
+document.getElementById('stack-list').addEventListener('pointerdown', function(e) {
+var btn = e.target && e.target.closest ? e.target.closest('[data-action="remove"]') : null;
+if (btn) e.preventDefault();
 });
 document.getElementById('stack-list').addEventListener('click', function(e) {
 var btn = e.target;
