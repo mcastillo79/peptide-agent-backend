@@ -2206,7 +2206,11 @@ if (data.bloodwork) localStorage.setItem('peptideBloodwork', data.bloodwork);
 if (Array.isArray(data.stack)) localStorage.setItem('peptideUserStack', JSON.stringify(data.stack));
 if (Array.isArray(data.labHistory)) localStorage.setItem('peptideLabHistory', JSON.stringify(data.labHistory));
 if (data.proWaitlist) localStorage.setItem('proWaitlist', 'true');
-if (data.knownFacts) localStorage.setItem('peptideKnownFacts', JSON.stringify(data.knownFacts));
+if (data.knownFacts) {
+var restoredFacts = data.knownFacts;
+if (window.KnownFacts && window.KnownFacts.mergeFacts) restoredFacts = window.KnownFacts.mergeFacts(loadKnownFacts(), data.knownFacts);
+localStorage.setItem('peptideKnownFacts', JSON.stringify(restoredFacts));
+}
 if (Array.isArray(data.messages)) localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(data.messages));
 applyScheduleUiFromCloud(data.scheduleUi);
 }
@@ -2525,7 +2529,11 @@ var data = doc.exists ? (doc.data() || {}) : null;
 if (data) {
 if (Array.isArray(data.stack)) localStorage.setItem('peptideUserStack', JSON.stringify(data.stack));
 if (Array.isArray(data.labHistory)) localStorage.setItem('peptideLabHistory', JSON.stringify(data.labHistory));
-if (data.knownFacts) localStorage.setItem('peptideKnownFacts', JSON.stringify(data.knownFacts));
+if (data.knownFacts) {
+var mergedFacts = data.knownFacts;
+if (window.KnownFacts && window.KnownFacts.mergeFacts) mergedFacts = window.KnownFacts.mergeFacts(loadKnownFacts(), data.knownFacts);
+localStorage.setItem('peptideKnownFacts', JSON.stringify(mergedFacts));
+}
 if (data.proWaitlist) localStorage.setItem('proWaitlist', 'true');
 applyScheduleUiFromCloud(data.scheduleUi);
 if (data.profile) {
@@ -2875,6 +2883,7 @@ resumeSavedJob(saved);
 }
 
 function onAnswerForeground() {
+if (historyReady && window.KnownFacts) refreshKnownFacts();
 if (liveAnswer && liveAnswer.id && !liveAnswer.committed) {
 startRecovery();
 return;
@@ -4987,6 +4996,23 @@ renderKnownFacts(true);
 return clean;
 }
 
+function loadProfilePayload() {
+try {
+var profile = JSON.parse(localStorage.getItem('peptideUserProfile') || 'null');
+if (!profile || typeof profile !== 'object') return null;
+return {
+name: profile.name || '',
+age: profile.age || '',
+state: profile.state || '',
+goal: profile.goal || '',
+conditions: profile.conditions || '',
+experience: profile.experience || ''
+};
+} catch (e) {
+return null;
+}
+}
+
 function recentLabsPayload() {
 var sorted = loadLabHistory().slice().sort(function(a, b) {
 return String(a && a.date || '').localeCompare(String(b && b.date || ''));
@@ -5003,7 +5029,7 @@ function refreshKnownFacts() {
 if (!window.KnownFacts) return loadKnownFacts();
 var prev = '';
 try { prev = localStorage.getItem('peptideKnownFacts') || ''; } catch (e) {}
-var next = window.KnownFacts.absorbMessages(loadKnownFacts(), hist, { labs: recentLabsPayload() });
+var next = window.KnownFacts.absorbMessages(loadKnownFacts(), hist, { labs: recentLabsPayload(), profile: loadProfilePayload() });
 if (JSON.stringify(next) === prev) {
 renderKnownFacts();
 return next;
@@ -5074,6 +5100,7 @@ activeStack: activeStack,
 stackChanged: stackChanged,
 knownFacts: loadKnownFacts(),
 labs: recentLabsPayload(),
+profile: loadProfilePayload(),
 email: email,
 assistantMessageId: assistantMessageId || '',
 chatRequestId: currentChatRequestId || ''

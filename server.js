@@ -576,7 +576,8 @@ app.post('/chat', async (req, res) => {
       rawMessages: Array.isArray(incoming) ? incoming : [],
       knownFacts: body.knownFacts,
       labs: body.labs,
-      activeStack: body.activeStack
+      activeStack: body.activeStack,
+      profile: body.profile
     });
     const prepared = memory.messages;
     console.log('[chat] prepared in=' + (Array.isArray(incoming) ? incoming.length : 0) + ' out=' + prepared.length + ' chars=' + totalChars(prepared) + ' omitted=' + memory.omittedCount + ' facts=' + (memory.knownFacts && memory.knownFacts.items ? memory.knownFacts.items.length : 0));

@@ -140,6 +140,7 @@ const first = buildMemoryContext({
 const sent = first.messages.map(function(message) { return String(message.content); }).join('\n');
 assert(first.omittedCount > 0, 'long history did not omit older turns');
 assert(sent.indexOf("I'm on testosterone") === -1, 'the TRT turn was still inside the model message window');
+assert(first.prompt.indexOf('What we know about this user:') !== -1, first.prompt);
 assert(first.prompt.indexOf('Testosterone (TRT)') !== -1, first.prompt);
 assert(first.prompt.indexOf('Hematocrit') === -1, 'labs were invented');
 assert(/earlier conversation summary/i.test(first.summary), first.summary);
@@ -184,6 +185,107 @@ assert(short.omitted.length === 0, 'a short chat dropped turns');
 assert(short.messages.length === 3, 'a short chat changed length');
 assert(short.messages[2].content === 'Thanks', 'a short chat changed text');
 
+const alreadyIron = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: "I'm already on iron supplementation." }
+]);
+assert(hasFact(alreadyIron, 'medication:iron'), 'already-on iron was not saved: ' + JSON.stringify(alreadyIron.items));
+
+const ironSupplement = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: 'I take an iron supplement and zinc.' }
+]);
+assert(hasFact(ironSupplement, 'medication:iron'), 'iron supplement was not saved: ' + JSON.stringify(ironSupplement.items));
+assert(hasFact(ironSupplement, 'medication:zinc'), 'zinc was not saved: ' + JSON.stringify(ironSupplement.items));
+
+const alsoIron = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: 'I also take iron.' }
+]);
+assert(hasFact(alsoIron, 'medication:iron'), 'also-take iron was not saved');
+
+const lowIron = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: 'I have low iron.' }
+]);
+assert(hasFact(lowIron, 'condition:low-iron'), 'low iron was not saved as a condition: ' + JSON.stringify(lowIron.items));
+assert(!hasFact(lowIron, 'medication:iron'), 'low iron was stored as a current iron supplement');
+
+const labels = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: "I'm on Timing. I take Dose. My stack includes Pair with." }
+]);
+assert(!labels.items.some(function(item) { return /^(dose|timing|pair with)$/i.test(item.text); }), 'instruction labels were saved: ' + JSON.stringify(labels.items));
+
+const fromProfile = facts.absorbMessages(facts.emptyFacts(), [
+  { role: 'user', content: 'What should I keep in mind?' }
+], {
+  profile: {
+    name: 'Mike',
+    age: '45 male',
+    state: 'Florida',
+    goal: 'Longevity',
+    conditions: 'high blood pressure, on iron',
+    experience: 'No prior peptide experience'
+  }
+});
+assert(hasFact(fromProfile, 'medication:iron'), 'profile iron was not saved: ' + JSON.stringify(fromProfile.items));
+assert(hasFact(fromProfile, 'condition:high-blood-pressure'), 'profile condition was not saved: ' + JSON.stringify(fromProfile.items));
+
+const mergedCloud = facts.mergeFacts(alreadyIron, facts.emptyFacts());
+assert(hasFact(mergedCloud, 'medication:iron'), 'cloud merge dropped a local iron fact');
+
+const ironHistory = [
+  { role: 'user', content: 'My profile: Name: Mike. Age/Sex: 45 male. State: Florida. Primary goal: Longevity. Conditions/medications: None noted. Peptide experience: No prior peptide experience.' },
+  { role: 'assistant', content: 'Thanks Mike. Your profile is saved.' },
+  { role: 'user', content: "I'm already on iron supplementation." },
+  { role: 'assistant', content: 'Thanks for telling me.' }
+];
+for (let i = 0; i < 12; i++) {
+  ironHistory.push({ role: 'user', content: 'Tell me more about recovery option ' + i + '.' + filler });
+  ironHistory.push({ role: 'assistant', content: 'Dr. Seeds and Dr. Bachmeyer discuss recovery option ' + i + '.' + filler });
+}
+ironHistory.push({ role: 'user', content: 'What should I keep in mind before adding a recovery peptide?' });
+
+const ironTurn = buildMemoryContext({
+  rawMessages: ironHistory,
+  knownFacts: facts.emptyFacts(),
+  labs: [],
+  activeStack: [{ name: 'Iron', status: 'taking', dose: '' }],
+  profile: { name: 'Mike', age: '45 male', state: 'Florida', goal: 'Longevity', conditions: 'None noted', experience: 'No prior peptide experience' }
+});
+const ironSent = ironTurn.messages.map(function(message) { return String(message.content); }).join('\n');
+assert(ironTurn.omittedCount > 0, 'long iron history did not omit older turns');
+assert(ironSent.indexOf("I'm already on iron supplementation") === -1, 'the iron turn was still inside the model message window');
+assert(ironTurn.prompt.indexOf('What we know about this user:') === 0, ironTurn.prompt);
+assert(ironTurn.prompt.indexOf('Iron') !== -1, ironTurn.prompt);
+assert(/iron/i.test(ironTurn.summary), 'omitted iron turn was not summarized: ' + ironTurn.summary);
+assert(ironTurn.prompt.indexOf('Profile: Mike') !== -1, ironTurn.prompt);
+assert(ironTurn.prompt.indexOf('My Stack: Iron') !== -1, ironTurn.prompt);
+
+const afterReload = buildMemoryContext({
+  rawMessages: [
+    { role: 'user', content: 'What should I keep in mind before adding a recovery peptide?' }
+  ],
+  knownFacts: ironTurn.knownFacts,
+  labs: [{
+    date: '2026-02-01',
+    biomarkers: [{ name: 'Ferritin', value: '18', unit: 'ng/mL', flag: 'low' }]
+  }],
+  activeStack: [{ name: 'Iron', status: 'taking' }],
+  profile: { name: 'Mike', goal: 'Longevity', conditions: 'None noted' }
+});
+assert(afterReload.prompt.indexOf('What we know about this user:') !== -1, afterReload.prompt);
+assert(afterReload.prompt.indexOf('Iron') !== -1, 'reload prompt dropped iron: ' + afterReload.prompt);
+assert(afterReload.prompt.indexOf('Ferritin') !== -1, 'reload prompt dropped the saved lab');
+assert(afterReload.reminder.indexOf('Iron') !== -1, afterReload.reminder);
+
+const stackOnly = buildMemoryContext({
+  rawMessages: [{ role: 'user', content: 'Anything I should factor in?' }],
+  knownFacts: facts.emptyFacts(),
+  labs: [],
+  activeStack: [{ name: 'Iron', status: 'taking' }],
+  profile: { name: 'Mike', conditions: 'None noted' }
+});
+assert(stackOnly.prompt.indexOf('What we know about this user:') !== -1, stackOnly.prompt);
+assert(stackOnly.prompt.indexOf('My Stack: Iron') !== -1, stackOnly.prompt);
+assert(!stackOnly.knownFacts.items.some(function(item) { return item.key === 'medication:iron'; }), 'a stack item was written into saved facts');
+
 const rules = standingRules();
 assert(rules.indexOf('PROTOCOL DISPLAY') !== -1, 'protocol rule removed');
 assert(rules.indexOf('BUDGET AND ALTERNATIVES') !== -1, 'budget rule removed');
@@ -191,6 +293,7 @@ assert(rules.indexOf('Never invent doses') !== -1, 'dose rule removed');
 assert(rules.indexOf('Do not present an Altura research-use-only item as something to take') !== -1, 'Altura rule removed');
 assert(rules.indexOf('FDA-approved') !== -1, 'FDA rule removed');
 assert(rules.indexOf('KNOWN FACTS') !== -1, 'known-facts rule missing');
+assert(rules.indexOf('What we know about this user') !== -1, 'user-knowledge rule missing');
 assert(rules.indexOf('Never say you remembered') !== -1, 'do-not-invent-memory rule missing');
 const note = buildChatGuidance({ messages: [{ role: 'user', content: 'What does BPC-157 do?' }], activeStack: [] }).turnNote;
 assert(note.indexOf('MEMORY NOTE') !== -1, note);
@@ -205,6 +308,7 @@ const chatSource = serverSource + '\n' + jobSource;
   'Do NOT mention the user\'s physician',
   'Do not go into RETA\'s pharmacology',
   'buildMemoryContext',
+  'profile: body.profile',
   'type: \'known_facts\'',
   'This list is private context. Do not repeat it in the answer unless the PROTOCOL NOTE says SHOW.',
   'guidance.standingRules',
@@ -221,6 +325,8 @@ const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
   'peptideKnownFacts',
   'knownFacts: loadKnownFacts()',
   'labs: recentLabsPayload()',
+  'profile: loadProfilePayload()',
+  'mergeFacts',
   'Third-party research-use-only product (Altura). Not medical advice. Not for human consumption.',
   'localStorage.removeItem(\'peptideKnownFacts\')',
   'knownFacts: { version: 1, items: [], dismissed: [] }'
@@ -230,3 +336,4 @@ const html = fs.readFileSync(path.join(ROOT, 'public', 'index.html'), 'utf8');
 
 console.log('known facts smoke ok');
 console.log('session 2 includes Testosterone (TRT) without the user restating it');
+console.log('reload still knows iron from What we know about this user');
